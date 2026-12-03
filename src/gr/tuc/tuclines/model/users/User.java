@@ -1,0 +1,81 @@
+package gr.tuc.tuclines.model.users;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.Objects;
+
+/**
+ * «entity» User (αφηρημένη) — κοινά στοιχεία Πελάτη, Διαχειριστή και Υπαλλήλου Λιμένα.
+ * Ο κωδικός δεν αποθηκεύεται ποτέ ως έχει: κρατιέται salted hash (NFR-08).
+ */
+public abstract class User {
+
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private String fullName;
+    private String email;
+    /** Το πεδίο password του diagram: αποθηκεύεται ως "salt:hash". */
+    private String password;
+
+    protected User(String fullName, String email, String plainPassword) {
+        setFullName(fullName);
+        setEmail(email);
+        changePassword(plainPassword);
+    }
+
+    public boolean checkPassword(String plainPassword) {
+        if (plainPassword == null) {
+            return false;
+        }
+        String[] parts = password.split(":", 2);
+        byte[] expected = Base64.getDecoder().decode(parts[1]);
+        byte[] actual = hash(Base64.getDecoder().decode(parts[0]), plainPassword);
+        return MessageDigest.isEqual(expected, actual);
+    }
+
+    public final void changePassword(String plainPassword) {
+        if (plainPassword == null || plainPassword.length() < 8) {
+            throw new IllegalArgumentException("Ο κωδικός πρέπει να έχει τουλάχιστον 8 χαρακτήρες");
+        }
+        byte[] salt = new byte[16];
+        RANDOM.nextBytes(salt);
+        Base64.Encoder b64 = Base64.getEncoder();
+        this.password = b64.encodeToString(salt) + ":" + b64.encodeToString(hash(salt, plainPassword));
+    }
+
+    private static byte[] hash(byte[] salt, String plainPassword) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            md.update(salt);
+            return md.digest(plainPassword.getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 δεν είναι διαθέσιμο", e);
+        }
+    }
+
+    public String getFullName() { return fullName; }
+    public String getEmail() { return email; }
+
+    public final void setFullName(String fullName) {
+        if (fullName == null || fullName.isBlank()) {
+            throw new IllegalArgumentException("Απαιτείται ονοματεπώνυμο");
+        }
+        this.fullName = fullName;
+    }
+
+    public final void setEmail(String email) {
+        Objects.requireNonNull(email, "email");
+        if (!email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+            throw new IllegalArgumentException("Μη έγκυρο email: " + email);
+        }
+        this.email = email.toLowerCase();
+    }
+
+    @Override
+    public String toString() {
+        return fullName + " <" + email + ">";
+    }
+}
