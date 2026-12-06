@@ -1,6 +1,6 @@
 package gr.tuc.tuclines.model.booking;
 
-/** Καταστάσεις κράτησης, όπως στο state machine της Αναφοράς (8β). */
+/** Booking states, as in the state machine of the Report (8b). */
 public enum BookingStatus {
     HELD,
     PAID,

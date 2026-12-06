@@ -8,7 +8,7 @@ import java.util.Objects;
 
 import gr.tuc.tuclines.model.weather.WeatherReport;
 
-/** «entity» Port — λιμάνι (LIMENES.DAT). Ο κωδικός χρησιμοποιείται σε όλες τις υπηρεσίες. */
+/** «entity» Port — port (LIMENES.DAT). The code is used by all the services. */
 public class Port {
 
     private final String code;
@@ -19,18 +19,18 @@ public class Port {
 
     public Port(String code, String name) {
         if (code == null || code.isBlank()) {
-            throw new IllegalArgumentException("Απαιτείται κωδικός λιμανιού");
+            throw new IllegalArgumentException("A port code is required");
         }
         this.code = code;
         this.name = Objects.requireNonNull(name, "name");
     }
 
-    /** Υπάρχει ενεργό απαγορευτικό απόπλου τη στιγμή {@code at}; (BR-05) */
+    /** Is there an active sailing ban at time {@code at}? (BR-05) */
     public boolean hasSailingBan(LocalDateTime at) {
         return weatherReports.stream().anyMatch(r -> r.isBanActiveAt(at));
     }
 
-    /** Το απαγορευτικό που ισχύει τη στιγμή {@code at} και λήγει τελευταίο, ή null. */
+    /** The ban that is valid at time {@code at} and ends last, or null. */
     public LocalDateTime sailingBanEndsAt(LocalDateTime at) {
         return weatherReports.stream()
                 .filter(r -> r.isBanActiveAt(at))
@@ -39,7 +39,7 @@ public class Port {
                 .orElse(null);
     }
 
-    /** Η μέγιστη πρόγνωση ανέμου που ισχύει τη στιγμή {@code at}, ή -1. */
+    /** The highest wind forecast valid at time {@code at}, or -1. */
     public int maxForecastBf(LocalDateTime at) {
         return weatherReports.stream()
                 .filter(r -> !r.isSailingBan() && r.isValidAt(at))
@@ -48,10 +48,10 @@ public class Port {
                 .orElse(-1);
     }
 
-    /** Προσθέτει δελτίο. Αν το ίδιο bulletinId υπάρχει ήδη, αγνοείται. */
+    /** Adds a bulletin. If the same bulletinId already exists, it is ignored. */
     public boolean addWeatherReport(WeatherReport report) {
         if (report.getPort() != this) {
-            throw new IllegalArgumentException("Το δελτίο αφορά άλλο λιμάνι");
+            throw new IllegalArgumentException("The bulletin concerns another port");
         }
         boolean seen = weatherReports.stream().anyMatch(r -> r.getBulletinId().equals(report.getBulletinId()));
         if (seen) {
@@ -61,7 +61,7 @@ public class Port {
         return true;
     }
 
-    /** Για το supersedes: το νέο δελτίο ακυρώνει το παλιό. */
+    /** For supersedes: the new bulletin replaces the old one. */
     public boolean removeWeatherReport(String bulletinId) {
         return weatherReports.removeIf(r -> r.getBulletinId().equals(bulletinId));
     }

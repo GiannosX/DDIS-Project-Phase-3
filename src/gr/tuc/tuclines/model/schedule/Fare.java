@@ -2,7 +2,7 @@ package gr.tuc.tuclines.model.schedule;
 
 import java.util.Objects;
 
-/** «entity» Fare — τιμή ανά διαδρομή, κατηγορία και περίοδο (TIMES.DAT, FR-ADM-06). */
+/** «entity» Fare — price per route, category and season (TIMES.DAT, FR-ADM-06). */
 public class Fare {
 
     private final FareCategory category;
@@ -25,7 +25,7 @@ public class Fare {
 
     public final void setPrice(double price) {
         if (price < 0) {
-            throw new IllegalArgumentException("Η τιμή δεν μπορεί να είναι αρνητική");
+            throw new IllegalArgumentException("The price cannot be negative");
         }
         this.price = price;
     }

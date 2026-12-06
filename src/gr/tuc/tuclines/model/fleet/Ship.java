@@ -9,10 +9,10 @@ import gr.tuc.tuclines.model.booking.SeatCategory;
 import gr.tuc.tuclines.model.booking.VehicleType;
 import gr.tuc.tuclines.model.schedule.Sailing;
 
-/** «entity» Ship — πλοίο και χωρητικότητες ανά κατηγορία (PLOIA.DAT, FR-ADM-05). */
+/** «entity» Ship — ship and capacities per category (PLOIA.DAT, FR-ADM-05). */
 public class Ship {
 
-    /** ΠΡΟΣΘΗΚΗ (όχι στο diagram): shipCode, π.χ. "KYD". Το χρησιμοποιούν οι υπηρεσίες και τα αρχεία .DAT. */
+    /** ADDITION (not in the diagram): shipCode, e.g. "KYD". Used by the services and the .DAT files. */
     private final String code;
     private String name;
     private int deckSeats;
@@ -20,10 +20,10 @@ public class Ship {
     private int carSpaces;
     private int motorcycleSpaces;
     private int truckSpaces;
-    /** Ειδικό όριο ακύρωσης σε Bf (π.χ. 7 για την «Αράδαινα»). 0 = κανένα ειδικό όριο (BR-05). */
+    /** Special cancellation limit in Bf (e.g. 7 for the ship Aradaina). 0 = no special limit (BR-05). */
     private int cancelBeaufortLimit;
 
-    /** Ship 1 ◆— has — 0..* Cabin (σύνθεση) */
+    /** Ship 1 ◆— has — 0..* Cabin (composition) */
     private final List<Cabin> cabins = new ArrayList<>();
 
     public Ship(String code, String name, int deckSeats, int numberedSeats,
@@ -37,7 +37,7 @@ public class Ship {
     public Cabin addCabin(String number, int beds) {
         boolean exists = cabins.stream().anyMatch(c -> c.getNumber().equals(number));
         if (exists) {
-            throw new IllegalArgumentException("Υπάρχει ήδη καμπίνα " + number + " στο " + name);
+            throw new IllegalArgumentException("Cabin " + number + " already exists on " + name);
         }
         Cabin cabin = new Cabin(this, number, beds);
         cabins.add(cabin);
@@ -68,7 +68,7 @@ public class Ship {
         }
     }
 
-    /** Χωρούν οι υπάρχουσες κρατήσεις του δρομολογίου σε αυτό το πλοίο; (FR-ADM-02, BR-07) */
+    /** Do the existing bookings of the sailing fit in this ship? (FR-ADM-02, BR-07) */
     public boolean fitsBookings(Sailing sailing) {
         for (SeatCategory c : SeatCategory.values()) {
             if (sailing.bookedUnits(c) > capacity(c)) {
@@ -89,7 +89,7 @@ public class Ship {
 
     public final void setCapacity(int deckSeats, int numberedSeats, int carSpaces, int motorcycleSpaces, int truckSpaces) {
         if (deckSeats < 0 || numberedSeats < 0 || carSpaces < 0 || motorcycleSpaces < 0 || truckSpaces < 0) {
-            throw new IllegalArgumentException("Οι χωρητικότητες δεν μπορεί να είναι αρνητικές");
+            throw new IllegalArgumentException("Capacities cannot be negative");
         }
         this.deckSeats = deckSeats;
         this.numberedSeats = numberedSeats;
@@ -100,7 +100,7 @@ public class Ship {
 
     public final void setCancelBeaufortLimit(int cancelBeaufortLimit) {
         if (cancelBeaufortLimit < 0 || cancelBeaufortLimit > 12) {
-            throw new IllegalArgumentException("Η κλίμακα Beaufort είναι 0–12 (0 = κανένα όριο)");
+            throw new IllegalArgumentException("The Beaufort scale is 0-12 (0 = no limit)");
         }
         this.cancelBeaufortLimit = cancelBeaufortLimit;
     }

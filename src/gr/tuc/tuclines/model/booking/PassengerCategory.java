@@ -4,8 +4,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * «entity» PassengerCategory — κατηγορία έκπτωσης (BR-01). Τα ονόματα ταυτίζονται με
- * το discountCategory του Agency Service.
+ * «entity» PassengerCategory — discount category (BR-01). The names are the same as
+ * the discountCategory of the Agency Service.
  */
 public class PassengerCategory {
 
@@ -35,15 +35,15 @@ public class PassengerCategory {
         return DEFAULTS;
     }
 
-    /** Αναζήτηση με το όνομα του Agency Service, π.χ. "RESIDENT". Άγνωστο όνομα → IllegalArgumentException. */
+    /** Lookup by the Agency Service name, e.g. "RESIDENT". Unknown name -> IllegalArgumentException. */
     public static PassengerCategory byName(String name) {
         return DEFAULTS.stream()
                 .filter(c -> c.name.equals(name))
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Άγνωστη κατηγορία επιβάτη: " + name));
+                .orElseThrow(() -> new IllegalArgumentException("Unknown passenger category: " + name));
     }
 
-    /** Η φοιτητική έκπτωση ισχύει μόνο σε κατάστρωμα και καθίσματα (BR-01). */
+    /** The student discount applies only to deck and seats (BR-01). */
     public boolean appliesToSeat(SeatCategory seat) {
         if (isStudent()) {
             return seat == SeatCategory.DECK || seat == SeatCategory.SEAT;
@@ -62,7 +62,7 @@ public class PassengerCategory {
 
     public final void setDiscountRate(double discountRate) {
         if (discountRate < 0 || discountRate > 1) {
-            throw new IllegalArgumentException("Το ποσοστό έκπτωσης είναι 0–1");
+            throw new IllegalArgumentException("The discount rate is 0-1");
         }
         this.discountRate = discountRate;
     }

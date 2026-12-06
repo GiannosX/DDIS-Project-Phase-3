@@ -1,22 +1,22 @@
 package gr.tuc.tuclines.model.policy;
 
 /**
- * «entity» OperatingPolicy — τα όρια που ρυθμίζει ο διαχειριστής χωρίς αλλαγή κώδικα
- * (FR-ADM-04, FR-ADM-09). Μία κοινή ρύθμιση για όλο το σύστημα: Singleton.
+ * «entity» OperatingPolicy — the limits the administrator sets without changing code
+ * (FR-ADM-04, FR-ADM-09). One shared setting for the whole system: Singleton.
  */
 public final class OperatingPolicy {
 
     private static final OperatingPolicy INSTANCE = new OperatingPolicy();
 
-    /** Λεπτά: καθυστέρηση ≥ όριο → αυτόματη ακύρωση δρομολογίου (BR-05, FR-OPS-03). */
+    /** Minutes: delay >= limit -> automatic cancellation of the sailing (BR-05, FR-OPS-03). */
     private int cancelDelayLimit = 180;
-    /** Λεπτά: καθυστέρηση ≥ όριο → ο πελάτης ακυρώνει με 100% + τέλος (BR-05, FR-PAY-04). */
+    /** Minutes: delay >= limit -> the customer may cancel with 100% + fee (BR-05, FR-PAY-04). */
     private int freeCancelDelayLimit = 90;
-    /** Bf: πρόγνωση ≥ όριο → ειδοποίηση «πιθανής διαταραχής» (BR-05, FR-OPS-05). */
+    /** Bf: forecast >= limit -> "possible disruption" notification (BR-05, FR-OPS-05). */
     private int warningBeaufortLimit = 8;
-    /** Λεπτά: προσωρινή δέσμευση θέσεων πελάτη (FR-BK-05). */
+    /** Minutes: temporary hold of a customer's seats (FR-BK-05). */
     private int holdDuration = 15;
-    /** Πολιτική προτεραιότητας αιτημάτων πρακτορείων (BR-06), π.χ. "FIFO". */
+    /** Priority policy for agency requests (BR-06), e.g. "FIFO". */
     private String agencyPriority = "FIFO";
 
     private OperatingPolicy() {
@@ -29,16 +29,16 @@ public final class OperatingPolicy {
     public synchronized void update(int cancelDelayLimit, int freeCancelDelayLimit,
                                     int warningBeaufortLimit, int holdDuration, String agencyPriority) {
         if (cancelDelayLimit <= 0 || freeCancelDelayLimit <= 0 || holdDuration <= 0) {
-            throw new IllegalArgumentException("Τα χρονικά όρια πρέπει να είναι θετικά");
+            throw new IllegalArgumentException("Time limits must be positive");
         }
         if (freeCancelDelayLimit > cancelDelayLimit) {
-            throw new IllegalArgumentException("Το όριο δωρεάν ακύρωσης δεν μπορεί να ξεπερνά το όριο ακύρωσης");
+            throw new IllegalArgumentException("The free cancellation limit cannot exceed the cancellation limit");
         }
         if (warningBeaufortLimit < 0 || warningBeaufortLimit > 12) {
-            throw new IllegalArgumentException("Η κλίμακα Beaufort είναι 0–12");
+            throw new IllegalArgumentException("The Beaufort scale is 0-12");
         }
         if (agencyPriority == null || agencyPriority.isBlank()) {
-            throw new IllegalArgumentException("Απαιτείται πολιτική προτεραιότητας");
+            throw new IllegalArgumentException("A priority policy is required");
         }
         this.cancelDelayLimit = cancelDelayLimit;
         this.freeCancelDelayLimit = freeCancelDelayLimit;

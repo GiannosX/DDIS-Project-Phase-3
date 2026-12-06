@@ -12,8 +12,8 @@ import gr.tuc.tuclines.model.fleet.Port;
 import gr.tuc.tuclines.model.schedule.Sailing;
 
 /**
- * «entity» PortEmployee — υπάλληλος λιμένα (FR-CHK-02). Βλέπει μόνο τους επιβάτες
- * δρομολογίων που αναχωρούν από το λιμάνι του (NFR-08).
+ * «entity» PortEmployee — port employee (FR-CHK-02). Sees only the passengers
+ * of sailings that depart from the employee's port (NFR-08).
  */
 public class PortEmployee extends User {
 
@@ -37,7 +37,7 @@ public class PortEmployee extends User {
         vehicle.checkIn(now);
     }
 
-    /** Οι επιβάτες των πληρωμένων κρατήσεων του δρομολογίου. */
+    /** The passengers of the paid bookings of the sailing. */
     public List<Passenger> getPassengerList(Sailing sailing) {
         requireOwnPort(sailing);
         return sailing.getBookings().stream()
@@ -48,7 +48,7 @@ public class PortEmployee extends User {
 
     private void requireOwnPort(Sailing sailing) {
         if (sailing.getRoute().getDeparturePort() != port) {
-            throw new SecurityException("Το δρομολόγιο " + sailing.getId() + " δεν αναχωρεί από το λιμάνι " + port.getCode());
+            throw new SecurityException("Sailing " + sailing.getId() + " does not depart from port " + port.getCode());
         }
     }
 

@@ -7,8 +7,8 @@ import gr.tuc.tuclines.model.booking.SeatCategory;
 import gr.tuc.tuclines.model.schedule.Sailing;
 
 /**
- * «entity» Cabin — καμπίνα πλοίου (THESEIS.DAT). Διατίθεται μόνο ολόκληρη (BR-03).
- * Δημιουργείται μόνο από το {@link Ship#addCabin(String, int)} (σύνθεση).
+ * «entity» Cabin — ship cabin (THESEIS.DAT). It is sold only as a whole (BR-03).
+ * It is created only by {@link Ship#addCabin(String, int)} (composition).
  */
 public class Cabin {
 
@@ -18,19 +18,19 @@ public class Cabin {
 
     Cabin(Ship ship, String number, int beds) {
         if (beds != 2 && beds != 4) {
-            throw new IllegalArgumentException("Οι καμπίνες είναι δίκλινες ή τετράκλινες");
+            throw new IllegalArgumentException("Cabins have 2 or 4 beds");
         }
         this.ship = Objects.requireNonNull(ship, "ship");
         this.number = Objects.requireNonNull(number, "number");
         this.beds = beds;
     }
 
-    /** Χωρούν {@code passengers} επιβάτες; (FR-BK-08) */
+    /** Do {@code passengers} passengers fit? (FR-BK-08) */
     public boolean fits(int passengers) {
         return passengers > 0 && passengers <= beds;
     }
 
-    /** Είναι ελεύθερη στο δρομολόγιο; Πιασμένη = ανήκει σε κράτηση Held ή Paid. */
+    /** Is it free on the sailing? Taken = it belongs to a Held or Paid booking. */
     public boolean isAvailable(Sailing sailing) {
         return sailing.getBookings().stream()
                 .filter(Booking::holdsCapacity)
@@ -48,6 +48,6 @@ public class Cabin {
 
     @Override
     public String toString() {
-        return "Καμπίνα " + number + " (" + beds + " κλίνες)";
+        return "Cabin " + number + " (" + beds + " beds)";
     }
 }

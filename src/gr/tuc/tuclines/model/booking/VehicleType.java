@@ -1,8 +1,8 @@
 package gr.tuc.tuclines.model.booking;
 
-/** Τύπος οχήματος. Τα ονόματα ταυτίζονται με αυτά του Agency Service. */
+/** Vehicle type. The names are the same as in the Agency Service. */
 public enum VehicleType {
-    CAR,   // ΙΧ
-    MOTO,  // ΜΟΤΟ
-    TRUCK  // ΦΟΡΤΗΓΟ
+    CAR,   // car (legacy IX)
+    MOTO,  // motorcycle (legacy MOTO)
+    TRUCK  // truck (legacy FORTIGO)
 }
