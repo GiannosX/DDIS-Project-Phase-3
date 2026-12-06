@@ -8,8 +8,8 @@ import java.util.Base64;
 import java.util.Objects;
 
 /**
- * «entity» User (αφηρημένη) — κοινά στοιχεία Πελάτη, Διαχειριστή και Υπαλλήλου Λιμένα.
- * Ο κωδικός δεν αποθηκεύεται ποτέ ως έχει: κρατιέται salted hash (NFR-08).
+ * «entity» User (abstract) — common data of Customer, Administrator and PortEmployee.
+ * The password is never stored as it is: a salted hash is kept (NFR-08).
  */
 public abstract class User {
 
@@ -17,7 +17,7 @@ public abstract class User {
 
     private String fullName;
     private String email;
-    /** Το πεδίο password του diagram: αποθηκεύεται ως "salt:hash". */
+    /** The password field of the diagram: stored as "salt:hash". */
     private String password;
 
     protected User(String fullName, String email, String plainPassword) {
@@ -38,7 +38,7 @@ public abstract class User {
 
     public final void changePassword(String plainPassword) {
         if (plainPassword == null || plainPassword.length() < 8) {
-            throw new IllegalArgumentException("Ο κωδικός πρέπει να έχει τουλάχιστον 8 χαρακτήρες");
+            throw new IllegalArgumentException("The password must have at least 8 characters");
         }
         byte[] salt = new byte[16];
         RANDOM.nextBytes(salt);
@@ -52,7 +52,7 @@ public abstract class User {
             md.update(salt);
             return md.digest(plainPassword.getBytes(StandardCharsets.UTF_8));
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 δεν είναι διαθέσιμο", e);
+            throw new IllegalStateException("SHA-256 is not available", e);
         }
     }
 
@@ -61,7 +61,7 @@ public abstract class User {
 
     public final void setFullName(String fullName) {
         if (fullName == null || fullName.isBlank()) {
-            throw new IllegalArgumentException("Απαιτείται ονοματεπώνυμο");
+            throw new IllegalArgumentException("A full name is required");
         }
         this.fullName = fullName;
     }
@@ -69,7 +69,7 @@ public abstract class User {
     public final void setEmail(String email) {
         Objects.requireNonNull(email, "email");
         if (!email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
-            throw new IllegalArgumentException("Μη έγκυρο email: " + email);
+            throw new IllegalArgumentException("Invalid email: " + email);
         }
         this.email = email.toLowerCase();
     }

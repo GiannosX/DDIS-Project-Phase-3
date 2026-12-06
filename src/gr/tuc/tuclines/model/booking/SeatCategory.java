@@ -1,11 +1,11 @@
 package gr.tuc.tuclines.model.booking;
 
-/** Κατηγορία θέσης επιβάτη. Τα ονόματα ταυτίζονται με αυτά του Agency Service. */
+/** Passenger accommodation category. The names are the same as in the Agency Service. */
 public enum SeatCategory {
-    DECK,     // ΚΑΤΑΣΤΡΩΜΑ
-    SEAT,     // ΘΕΣΗ (αριθμημένο κάθισμα)
-    CABIN_2,  // ΚΑΜΠΙΝΑ2
-    CABIN_4;  // ΚΑΜΠΙΝΑ4
+    DECK,     // deck (legacy KATASTROMA)
+    SEAT,     // numbered seat (legacy THESI)
+    CABIN_2,  // 2-bed cabin (legacy KAMPINA2)
+    CABIN_4;  // 4-bed cabin (legacy KAMPINA4)
 
     public boolean isCabin() {
         return this == CABIN_2 || this == CABIN_4;

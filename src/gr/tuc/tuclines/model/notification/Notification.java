@@ -8,9 +8,9 @@ import gr.tuc.tuclines.model.schedule.Sailing;
 import gr.tuc.tuclines.model.users.Customer;
 
 /**
- * «entity» Notification — ειδοποίηση προς πελάτη ή πρακτορείο για ένα δρομολόγιο.
- * Κρατά κανάλι και ακριβές κείμενο για το ιστορικό μηνυμάτων (FR-OPS-07).
- * Η πραγματική αποστολή (SMS/Email/In-app) γίνεται από τον NotificationService (control).
+ * «entity» Notification — notification to a customer or an agency about a sailing.
+ * Keeps the channel and the exact text for the message history (FR-OPS-07).
+ * The actual sending (SMS/Email/In-app) is done by NotificationService (control).
  */
 public class Notification {
 
@@ -31,7 +31,7 @@ public class Notification {
         this.type = Objects.requireNonNull(type, "type");
         this.channel = Objects.requireNonNull(channel, "channel");
         if (text == null || text.isBlank()) {
-            throw new IllegalArgumentException("Η ειδοποίηση χρειάζεται κείμενο");
+            throw new IllegalArgumentException("A notification needs a text");
         }
         this.text = text;
         this.sailing = Objects.requireNonNull(sailing, "sailing");
@@ -46,22 +46,22 @@ public class Notification {
         }
     }
 
-    /** Προς πελάτη, στο κανάλι που έχει επιλέξει. */
+    /** To a customer, on the channel the customer chose. */
     public static Notification toCustomer(NotificationType type, Customer customer, Sailing sailing, String text) {
         Objects.requireNonNull(customer, "customer");
         return new Notification(type, customer.getNotificationChannel(), text, sailing, customer, null);
     }
 
-    /** Προς πρακτορείο (FR-OPS-09). */
+    /** To an agency (FR-OPS-09). */
     public static Notification toAgency(NotificationType type, Agency agency, Sailing sailing, String text) {
         Objects.requireNonNull(agency, "agency");
         return new Notification(type, NotificationChannel.EMAIL, text, sailing, null, agency);
     }
 
-    /** Καταγράφει τη στιγμή αποστολής. Μια ειδοποίηση στέλνεται μία φορά. */
+    /** Records the time it was sent. A notification is sent once. */
     public void send(LocalDateTime now) {
         if (sentAt != null) {
-            throw new IllegalStateException("Η ειδοποίηση έχει ήδη σταλεί");
+            throw new IllegalStateException("The notification has already been sent");
         }
         sentAt = Objects.requireNonNull(now, "now");
     }

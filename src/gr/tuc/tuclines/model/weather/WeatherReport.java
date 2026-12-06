@@ -6,22 +6,22 @@ import java.util.Objects;
 import gr.tuc.tuclines.model.fleet.Port;
 
 /**
- * «entity» WeatherReport — κοινό εσωτερικό δελτίο, όποιος κι αν είναι ο πάροχος
- * (MeteoSub Pro ή ΕΜΥ). Η μετατροπή γίνεται στους adapters.
+ * «entity» WeatherReport — common internal bulletin, whatever the provider is
+ * (MeteoSub Pro or EMY). The conversion is done in the adapters.
  */
 public class WeatherReport {
 
-    /** ΠΡΟΣΘΗΚΗ (όχι στο diagram): bulletin_id / kodikos, για αποφυγή διπλοτύπων και για το supersedes. */
+    /** ADDITION (not in the diagram): bulletin_id / kodikos, to avoid duplicates and for supersedes. */
     private final String bulletinId;
-    /** ΠΡΟΣΘΗΚΗ (όχι στο diagram): valid_from / isxys_apo. Ένα απαγορευτικό μπορεί να εκδοθεί πριν ισχύσει. */
+    /** ADDITION (not in the diagram): valid_from / isxys_apo. A ban can be issued before it is valid. */
     private final LocalDateTime validFrom;
 
     private final Port port;
     private final LocalDateTime receivedAt;
-    /** Ένταση ανέμου 0–12 Bf, ή -1 όταν το δελτίο είναι απαγορευτικό χωρίς πρόγνωση. */
+    /** Wind force 0-12 Bf, or -1 when the bulletin is a ban without a forecast. */
     private final int windForceBf;
     private final boolean sailingBan;
-    /** Λήξη ισχύος του δελτίου (valid_to). Για απαγορευτικό: η λήξη της απαγόρευσης. */
+    /** End of validity of the bulletin (valid_to). For a ban: the end of the ban. */
     private final LocalDateTime banEndsAt;
 
     public WeatherReport(String bulletinId, Port port, LocalDateTime receivedAt, LocalDateTime validFrom,
@@ -32,26 +32,26 @@ public class WeatherReport {
         this.validFrom = Objects.requireNonNull(validFrom, "validFrom");
         this.banEndsAt = Objects.requireNonNull(banEndsAt, "banEndsAt");
         if (!banEndsAt.isAfter(validFrom)) {
-            throw new IllegalArgumentException("valid_to ≤ valid_from στο δελτίο " + bulletinId);
+            throw new IllegalArgumentException("valid_to <= valid_from in bulletin " + bulletinId);
         }
         if (!sailingBan && (windForceBf < 0 || windForceBf > 12)) {
-            throw new IllegalArgumentException("Bft εκτός 0–12 στο δελτίο " + bulletinId);
+            throw new IllegalArgumentException("Bft outside 0-12 in bulletin " + bulletinId);
         }
         this.windForceBf = sailingBan && windForceBf < 0 ? -1 : windForceBf;
         this.sailingBan = sailingBan;
     }
 
-    /** Ισχύει το δελτίο τη στιγμή {@code at}; */
+    /** Is the bulletin valid at time {@code at}? */
     public boolean isValidAt(LocalDateTime at) {
         return !at.isBefore(validFrom) && at.isBefore(banEndsAt);
     }
 
-    /** Ενεργό απαγορευτικό απόπλου τη στιγμή {@code at}. */
+    /** Active sailing ban at time {@code at}. */
     public boolean isBanActiveAt(LocalDateTime at) {
         return sailingBan && isValidAt(at);
     }
 
-    /** Η πρόγνωση φτάνει ή ξεπερνά το όριο (π.χ. 8 Bf για ειδοποίηση, 7 Bf για την Αράδαινα). */
+    /** The forecast reaches or exceeds the limit (e.g. 8 Bf for a notification, 7 Bf for the Aradaina). */
     public boolean exceedsLimit(int beaufortLimit) {
         return !sailingBan && windForceBf >= beaufortLimit;
     }

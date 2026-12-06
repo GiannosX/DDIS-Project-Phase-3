@@ -2,7 +2,7 @@ package gr.tuc.tuclines.model.agency;
 
 import java.time.LocalDateTime;
 
-/** Ένα αίτημα του Agency Service (RESERVE, ISSUE, CANCEL, SETTLEMENT), μετά το parsing. */
+/** One request of the Agency Service (RESERVE, ISSUE, CANCEL, SETTLEMENT), after parsing. */
 public class AgencyRequest {
 
     public enum Type { RESERVE, ISSUE, CANCEL, SETTLEMENT }
@@ -12,7 +12,7 @@ public class AgencyRequest {
     private final String agencyCode;
     private final String agencyRef;
     private final LocalDateTime createdAt;
-    // TODO: sailingId, accommodations, vehicles, passengers, amount ... (οδηγός §3.2)
+    // TODO: sailingId, accommodations, vehicles, passengers, amount ... (guide §3.2)
 
     public AgencyRequest(String requestId, Type type, String agencyCode, String agencyRef, LocalDateTime createdAt) {
         this.requestId = requestId;

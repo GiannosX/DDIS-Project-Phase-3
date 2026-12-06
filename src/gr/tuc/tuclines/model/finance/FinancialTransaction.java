@@ -7,8 +7,8 @@ import gr.tuc.tuclines.model.agency.Agency;
 import gr.tuc.tuclines.model.booking.Booking;
 
 /**
- * «entity» FinancialTransaction — οικονομική κίνηση. Αμετάβλητη: δεν διαγράφεται και δεν
- * αλλάζει ποτέ. Η διόρθωση γίνεται με αντιλογισμό, {@link #reverse} (NFR-09, NFR-13).
+ * «entity» FinancialTransaction — financial transaction. Immutable: it is never deleted and never
+ * changed. A correction is made with a reversal, {@link #reverse} (NFR-09, NFR-13).
  */
 public final class FinancialTransaction {
 
@@ -22,9 +22,9 @@ public final class FinancialTransaction {
     private final Booking booking;
     /** FinancialTransaction 0..* — concerns — 0..1 Agency */
     private final Agency agency;
-    /** 0..1 — reverses — 0..1: η κίνηση που αντιλογίζει αυτή */
+    /** 0..1 — reverses — 0..1: the transaction that this one reverses */
     private final FinancialTransaction reverses;
-    /** Η κίνηση που αντιλόγισε αυτή (ορίζεται μία φορά). */
+    /** The transaction that reversed this one (set once). */
     private FinancialTransaction reversedBy;
 
     public FinancialTransaction(TransactionType type, double amount, LocalDateTime timestamp, String reason,
@@ -38,10 +38,10 @@ public final class FinancialTransaction {
         this.type = Objects.requireNonNull(type, "type");
         this.timestamp = Objects.requireNonNull(timestamp, "timestamp");
         if (booking == null && agency == null) {
-            throw new IllegalArgumentException("Η κίνηση πρέπει να αφορά κράτηση ή πρακτορείο");
+            throw new IllegalArgumentException("The transaction must concern a booking or an agency");
         }
         if (type != TransactionType.REVERSAL && amount <= 0) {
-            throw new IllegalArgumentException("Το ποσό πρέπει να είναι θετικό. Για διόρθωση χρησιμοποιήστε reverse()");
+            throw new IllegalArgumentException("The amount must be positive. For a correction use reverse()");
         }
         this.amount = amount;
         this.reason = reason;
@@ -57,13 +57,13 @@ public final class FinancialTransaction {
         }
     }
 
-    /** Αντιλογισμός: νέα κίνηση με αντίθετο πρόσημο. Η αρχική μένει ως έχει. */
+    /** Reversal: a new transaction with the opposite sign. The original stays as it is. */
     public FinancialTransaction reverse(LocalDateTime now, String reason) {
         if (type == TransactionType.REVERSAL) {
-            throw new IllegalStateException("Δεν αντιλογίζεται αντιλογισμός");
+            throw new IllegalStateException("A reversal cannot be reversed");
         }
         if (reversedBy != null) {
-            throw new IllegalStateException("Η κίνηση έχει ήδη αντιλογιστεί");
+            throw new IllegalStateException("The transaction has already been reversed");
         }
         FinancialTransaction r = new FinancialTransaction(TransactionType.REVERSAL, -amount, now, reason,
                 providerReference, booking, agency, this);

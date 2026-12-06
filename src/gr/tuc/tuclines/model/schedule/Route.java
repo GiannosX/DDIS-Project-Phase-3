@@ -7,7 +7,7 @@ import java.util.Objects;
 
 import gr.tuc.tuclines.model.fleet.Port;
 
-/** «entity» Route — απευθείας γραμμή μεταξύ δύο λιμανιών (GRAMMES.DAT). */
+/** «entity» Route — direct line between two ports (GRAMMES.DAT). */
 public class Route {
 
     /** Route 0..* — departs from — 1 Port */
@@ -23,27 +23,27 @@ public class Route {
         this.departurePort = Objects.requireNonNull(departurePort, "departurePort");
         this.arrivalPort = Objects.requireNonNull(arrivalPort, "arrivalPort");
         if (departurePort == arrivalPort) {
-            throw new IllegalArgumentException("Αναχώρηση και άφιξη στο ίδιο λιμάνι");
+            throw new IllegalArgumentException("Departure and arrival at the same port");
         }
         setDurationMinutes(durationMinutes);
     }
 
-    /** Ο ναύλος για κατηγορία και περίοδο. */
+    /** The fare for a category and season. */
     public Fare findFare(FareCategory category, Season season) {
         return fares.stream()
                 .filter(f -> f.appliesTo(category, season))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException(
-                        "Δεν υπάρχει ναύλος " + category + "/" + season + " για τη γραμμή " + code()));
+                        "No fare " + category + "/" + season + " for route " + code()));
     }
 
-    /** Προσθέτει ή αντικαθιστά τον ναύλο της ίδιας κατηγορίας και περιόδου. */
+    /** Adds or replaces the fare of the same category and season. */
     public void setFare(Fare fare) {
         fares.removeIf(f -> f.appliesTo(fare.getCategory(), fare.getSeason()));
         fares.add(fare);
     }
 
-    /** Π.χ. "CHQ-PIR", όπως το πεδίο route του Agency Service. */
+    /** E.g. "CHQ-PIR", like the route field of the Agency Service. */
     public String code() {
         return departurePort.getCode() + "-" + arrivalPort.getCode();
     }
@@ -55,7 +55,7 @@ public class Route {
 
     public final void setDurationMinutes(int durationMinutes) {
         if (durationMinutes <= 0) {
-            throw new IllegalArgumentException("Η διάρκεια πρέπει να είναι θετική");
+            throw new IllegalArgumentException("The duration must be positive");
         }
         this.durationMinutes = durationMinutes;
     }

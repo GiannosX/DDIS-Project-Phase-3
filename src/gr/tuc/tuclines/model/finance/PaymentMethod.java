@@ -3,9 +3,9 @@ package gr.tuc.tuclines.model.finance;
 import java.util.Objects;
 
 /**
- * «entity» PaymentMethod — αποθηκευμένη μέθοδος πληρωμής (FR-CUST-02).
- * Σε πραγματικό σύστημα δεν κρατάμε τον αριθμό κάρτας: κρατάμε token του παρόχου.
- * Εδώ το {@code details} είναι αριθμός κάρτας (CARD) ή κινητό/λογαριασμός IRIS.
+ * «entity» PaymentMethod — stored payment method (FR-CUST-02).
+ * A real system does not keep the card number: it keeps a token of the provider.
+ * Here {@code details} is a card number (CARD) or an IRIS mobile/account.
  */
 public class PaymentMethod {
 
@@ -24,7 +24,7 @@ public class PaymentMethod {
         return !details.isBlank();
     }
 
-    /** Για εμφάνιση: μόνο τα 4 τελευταία ψηφία. */
+    /** For display: only the last 4 digits. */
     public String masked() {
         if (type == PaymentType.CARD && details.length() >= 4) {
             return "**** " + details.substring(details.length() - 4);
