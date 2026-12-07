@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import gr.tuc.tuclines.integration.MockGateway;
+import gr.tuc.tuclines.integration.NetDataManager;
 import gr.tuc.tuclines.model.agency.Agency;
 import gr.tuc.tuclines.model.fleet.Port;
 import gr.tuc.tuclines.model.fleet.Ship;
@@ -27,7 +27,7 @@ import gr.tuc.tuclines.persistence.dao.DAOFactory;
  * <p>
  * Usage: {@code new LegacyImporter().run(gateway);}
  */
-public class LegacyImporter {
+public class TucresDataLoader {
 
     // [ReadMe §2] dependency order: each file uses codes of the files before it
     private static final String[] FILES = {"LIMENES.DAT", "PLOIA.DAT", "THESEIS.DAT", "GRAMMES.DAT",
@@ -39,12 +39,12 @@ public class LegacyImporter {
     private final Map<String, Season> seasons = new HashMap<>();   // from EPOXES.DAT
 
     /** Downloads the files from the mock server and imports them. */
-    public void run(MockGateway gateway) {
+    public void run(NetDataManager gateway) {
         Map<String, String> texts = new HashMap<>();
         for (String name : FILES) {
             try {
                 texts.put(name, gateway.getLegacyExport(name));
-            } catch (MockGateway.GatewayException e) {
+            } catch (NetDataManager.GatewayException e) {
                 log.add(name + ": could not download (" + e.getMessage() + ")");
             }
         }

@@ -11,7 +11,7 @@ import gr.tuc.plh302.mock.MockServerException;
  * (timeout, 5xx, 408, 429) και σε άκυρο σώμα απάντησης.
  * Οι adapters (καιρός, πρακτορεία, legacy) χτίζονται πάνω σε αυτή την κλάση.
  */
-public class MockGateway {
+public class NetDataManager {
 
     /** Αποτυχία μετά από όλες τις προσπάθειες, ή μη επαναλήψιμο σφάλμα (4xx). */
     public static class GatewayException extends Exception {
@@ -45,7 +45,7 @@ public class MockGateway {
     private final MockServerClient client;
     private final int maxAttempts;
 
-    public MockGateway(String apiKey, int timeoutSeconds, int maxAttempts) {
+    public NetDataManager(String apiKey, int timeoutSeconds, int maxAttempts) {
         this.client = new MockServerClient(MockServerClient.DEFAULT_URL, apiKey, timeoutSeconds);
         this.maxAttempts = Math.max(1, maxAttempts);
     }

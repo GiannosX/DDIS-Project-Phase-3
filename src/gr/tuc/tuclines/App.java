@@ -4,8 +4,8 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.Properties;
 
-import gr.tuc.tuclines.integration.MockGateway;
-import gr.tuc.tuclines.integration.legacy.LegacyImporter;
+import gr.tuc.tuclines.integration.NetDataManager;
+import gr.tuc.tuclines.integration.legacy.TucresDataLoader;
 
 /** Σημείο εκκίνησης. Προς το παρόν: έλεγχος σύνδεσης με τον mock server. */
 public class App {
@@ -16,13 +16,13 @@ public class App {
             cfg.load(in);
         }
 
-        MockGateway gateway = new MockGateway(
+        NetDataManager gateway = new NetDataManager(
                 cfg.getProperty("api.key"),
                 Integer.parseInt(cfg.getProperty("timeout.seconds", "5")),
                 Integer.parseInt(cfg.getProperty("retry.maxAttempts", "3")));
 
         // Role 1 (NFR-10): fill the DAOs once from the legacy files, before anything else uses them.
-        LegacyImporter importer = new LegacyImporter();
+        TucresDataLoader importer = new TucresDataLoader();
         importer.run(gateway);
         for (String line : importer.getSummary()) {
             System.out.println(line);
@@ -33,7 +33,7 @@ public class App {
 
         try {
             System.out.println(gateway.getTeam());
-        } catch (MockGateway.GatewayException e) {
+        } catch (NetDataManager.GatewayException e) {
             System.out.println("Failure " + e.getMessage());
         }
     }
