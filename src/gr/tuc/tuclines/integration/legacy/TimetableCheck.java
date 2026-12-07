@@ -9,7 +9,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import gr.tuc.tuclines.integration.MockGateway;
+import gr.tuc.tuclines.integration.NetDataManager;
 import gr.tuc.tuclines.model.schedule.Sailing;
 import gr.tuc.tuclines.persistence.dao.DAOFactory;
 import gr.tuc.tuclines.persistence.dao.SailingDAO;
@@ -27,12 +27,12 @@ public class TimetableCheck {
             try (FileInputStream in = new FileInputStream("config/app.properties")) {
                 cfg.load(in);
             }
-            MockGateway gateway = new MockGateway(cfg.getProperty("api.key"),
+            NetDataManager gateway = new NetDataManager(cfg.getProperty("api.key"),
                     Integer.parseInt(cfg.getProperty("timeout.seconds", "5")),
                     Integer.parseInt(cfg.getProperty("retry.maxAttempts", "3")));
 
             // 1. our sailings, from the legacy files
-            LegacyImporter importer = new LegacyImporter();
+            TucresDataLoader importer = new TucresDataLoader();
             importer.run(gateway);
             importer.getSummary().forEach(System.out::println);
 
