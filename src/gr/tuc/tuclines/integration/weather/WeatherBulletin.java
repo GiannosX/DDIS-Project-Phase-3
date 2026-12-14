@@ -7,7 +7,12 @@ import java.util.function.Function;
 import gr.tuc.tuclines.model.fleet.Port;
 import gr.tuc.tuclines.model.weather.WeatherReport;
 import gr.tuc.tuclines.persistence.dao.DAOFactory;
+import gr.tuc.tuclines.persistence.dao.PortDAO;
 
+/**
+ * Επέκταση του WeatherReport για την υποστήριξη
+ * αντικατάστασης παλαιότερων δελτίων (supersedes).
+ */
 public class WeatherBulletin extends WeatherReport {
 
     private final String supersedes;
@@ -25,9 +30,14 @@ public class WeatherBulletin extends WeatherReport {
         super(id, port, issuedAt, validFrom,
                 validTo, wind, ban);
 
-        this.supersedes =
-                supersedes == null || supersedes.isBlank()
-                ? null : supersedes;
+        if (supersedes == null || supersedes.isBlank()) {
+
+            this.supersedes = null;
+
+        } else {
+
+            this.supersedes = supersedes;
+        }
 
         if (id.equals(this.supersedes)) {
 
@@ -41,12 +51,21 @@ public class WeatherBulletin extends WeatherReport {
         return supersedes;
     }
 
+    /**
+     * Αναζήτηση λιμανιού μέσω DAO.
+     */
     static Port resolvePort(String code) {
 
-        return DAOFactory.getDAOFactory()
-                .getPortDAO().loadPort(code);
+        DAOFactory factory = DAOFactory.getDAOFactory();
+
+        PortDAO portDAO = factory.getPortDAO();
+
+        return portDAO.loadPort(code);
     }
 
+    /**
+     * Έλεγχος εγκυρότητας και δημιουργία δελτίου.
+     */
     static WeatherBulletin create(
             Function<String, Port> ports,
             String id,
@@ -60,11 +79,15 @@ public class WeatherBulletin extends WeatherReport {
             LocalDateTime from,
             LocalDateTime to) {
 
+        // Έλεγχος αναγνωριστικών.
+
         if (id.isBlank() || code.isBlank()) {
 
             throw new IllegalArgumentException(
                     "Missing bulletin ID or port code.");
         }
+
+        // Αναζήτηση του υπάρχοντος λιμανιού.
 
         Port port = ports.apply(code);
 
@@ -74,6 +97,8 @@ public class WeatherBulletin extends WeatherReport {
                     "Unknown port: " + code);
         }
 
+        // Έλεγχος χρονικού παραθύρου (from, to].
+
         if (!issuedAt.isAfter(from)
                 || issuedAt.isAfter(to)) {
 
@@ -81,15 +106,29 @@ public class WeatherBulletin extends WeatherReport {
                     "Bulletin outside requested interval.");
         }
 
-        if (wind < (ban ? -1 : 0) || wind > 12) {
+        // Έλεγχος έντασης ανέμου.
+
+        int minimumWind = 0;
+
+        if (ban) {
+
+            minimumWind = -1;
+        }
+
+        if (wind < minimumWind || wind > 12) {
 
             throw new IllegalArgumentException(
                     "Invalid wind force: " + wind);
         }
 
         return new WeatherBulletin(
-                id, port, issuedAt,
-                validFrom, validTo,
-                wind, ban, supersedes);
+                id,
+                port,
+                issuedAt,
+                validFrom,
+                validTo,
+                wind,
+                ban,
+                supersedes);
     }
 }

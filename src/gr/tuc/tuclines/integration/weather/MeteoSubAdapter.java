@@ -15,6 +15,11 @@ import gr.tuc.tuclines.integration.NetDataManager.GatewayException;
 import gr.tuc.tuclines.model.fleet.Port;
 import gr.tuc.tuclines.model.weather.WeatherReport;
 
+/**
+ * Adapter Design Pattern .
+ * Προσαρμόζει τα δεδομένα JSON του MeteoSub Pro
+ * στην κοινή διεπαφή WeatherService.
+ */
 public class MeteoSubAdapter implements WeatherService {
 
     private static final DateTimeFormatter FORMAT =
@@ -37,99 +42,31 @@ public class MeteoSubAdapter implements WeatherService {
         this.ports = Objects.requireNonNull(ports);
     }
 
+    /**
+     * Ανάκτηση και μετατροπή δελτίων καιρού.
+     */
     @Override
     public List<WeatherReport> fetch(
             LocalDateTime from,
             LocalDateTime to) throws GatewayException {
 
         if (!from.isBefore(to)) {
+
             throw new IllegalArgumentException(
                     "Invalid time interval.");
         }
+
+        // Ανάκτηση δεδομένων από την εξωτερική υπηρεσία.
 
         String json = gateway.getMeteoBulletins(
                 from.format(FORMAT),
                 to.format(FORMAT));
 
+        // Προσαρμογή των δεδομένων στο εσωτερικό μοντέλο.
+
         try {
 
-            Object parsed = new JsonParser(json).parse();
-
-            if (!(parsed instanceof Map<?, ?> root)
-                    || !(root.get("bulletins")
-                            instanceof List<?> bulletins)) {
-
-                throw new IllegalArgumentException(
-                        "Missing bulletins array.");
-            }
-
-            List<WeatherReport> reports = new ArrayList<>();
-
-            for (Object item : bulletins) {
-
-                if (!(item instanceof Map<?, ?> b)) {
-                    throw new IllegalArgumentException(
-                            "Invalid bulletin.");
-                }
-
-                String kind = required(b, "kind");
-
-                boolean ban = switch (kind) {
-
-                    case "WIND_FORECAST" -> false;
-
-                    case "SAILING_BAN" -> true;
-
-                    default -> throw new IllegalArgumentException(
-                            "Unknown bulletin kind: " + kind);
-                };
-
-                Object windValue = b.get("wind_bft");
-
-                int wind;
-
-                if (windValue == null && ban) {
-
-                    wind = -1;
-
-                } else if (windValue instanceof Integer value) {
-
-                    wind = value;
-
-                } else {
-
-                    throw new IllegalArgumentException(
-                            "Invalid wind_bft.");
-                }
-
-                Object replacement = b.get("supersedes");
-
-                if (replacement != null
-                        && !(replacement instanceof String)) {
-
-                    throw new IllegalArgumentException(
-                            "Invalid supersedes.");
-                }
-
-                reports.add(WeatherBulletin.create(
-                        ports,
-                        required(b, "bulletin_id"),
-                        required(b, "port_code"),
-                        LocalDateTime.parse(
-                                required(b, "issued_at")),
-                        LocalDateTime.parse(
-                                required(b, "valid_from")),
-                        LocalDateTime.parse(
-                                required(b, "valid_to")),
-                        wind,
-                        ban,
-                        (String) replacement,
-                        from,
-                        to
-                ));
-            }
-
-            return List.copyOf(reports);
+            return parseReports(json, from, to);
 
         } catch (RuntimeException e) {
 
@@ -138,23 +75,175 @@ public class MeteoSubAdapter implements WeatherService {
         }
     }
 
+    /**
+     * Μετατροπή της απάντησης JSON σε λίστα δελτίων.
+     */
+    private List<WeatherReport> parseReports(
+            String json,
+            LocalDateTime from,
+            LocalDateTime to) {
+
+        JsonParser parser = new JsonParser(json);
+
+        Object parsed = parser.parse();
+
+        if (!(parsed instanceof Map<?, ?>)) {
+
+            throw new IllegalArgumentException(
+                    "Invalid JSON root.");
+        }
+
+        Map<?, ?> root = (Map<?, ?>) parsed;
+
+        Object bulletinData = root.get("bulletins");
+
+        if (!(bulletinData instanceof List<?>)) {
+
+            throw new IllegalArgumentException(
+                    "Missing bulletins array.");
+        }
+
+        List<?> bulletins = (List<?>) bulletinData;
+
+        List<WeatherReport> reports = new ArrayList<>();
+
+        for (Object item : bulletins) {
+
+            if (!(item instanceof Map<?, ?>)) {
+
+                throw new IllegalArgumentException(
+                        "Invalid bulletin.");
+            }
+
+            Map<?, ?> bulletin = (Map<?, ?>) item;
+
+            WeatherReport report =
+                    convertBulletin(bulletin, from, to);
+
+            reports.add(report);
+        }
+
+        return List.copyOf(reports);
+    }
+
+    /**
+     * Μετατροπή ενός δελτίου σε WeatherReport.
+     */
+    private WeatherReport convertBulletin(
+            Map<?, ?> bulletin,
+            LocalDateTime from,
+            LocalDateTime to) {
+
+        String kind = required(bulletin, "kind");
+
+        boolean ban;
+
+        if ("WIND_FORECAST".equals(kind)) {
+
+            ban = false;
+
+        } else if ("SAILING_BAN".equals(kind)) {
+
+            ban = true;
+
+        } else {
+
+            throw new IllegalArgumentException(
+                    "Unknown bulletin kind: " + kind);
+        }
+
+        // Έλεγχος έντασης ανέμου.
+
+        Object windValue = bulletin.get("wind_bft");
+
+        int wind;
+
+        if (windValue == null && ban) {
+
+            wind = -1;
+
+        } else if (windValue instanceof Integer) {
+
+            wind = (Integer) windValue;
+
+        } else {
+
+            throw new IllegalArgumentException(
+                    "Invalid wind_bft.");
+        }
+
+        // Έλεγχος αντικατάστασης παλαιότερου δελτίου.
+
+        Object replacement = bulletin.get("supersedes");
+
+        if (replacement != null
+                && !(replacement instanceof String)) {
+
+            throw new IllegalArgumentException(
+                    "Invalid supersedes.");
+        }
+
+        String supersedes = (String) replacement;
+
+        // Ανάγνωση των κοινών πεδίων.
+
+        String id = required(bulletin, "bulletin_id");
+
+        String portCode = required(bulletin, "port_code");
+
+        LocalDateTime issuedAt = LocalDateTime.parse(
+                required(bulletin, "issued_at"));
+
+        LocalDateTime validFrom = LocalDateTime.parse(
+                required(bulletin, "valid_from"));
+
+        LocalDateTime validTo = LocalDateTime.parse(
+                required(bulletin, "valid_to"));
+
+        return WeatherBulletin.create(
+                ports,
+                id,
+                portCode,
+                issuedAt,
+                validFrom,
+                validTo,
+                wind,
+                ban,
+                supersedes,
+                from,
+                to);
+    }
+
+    /**
+     * Έλεγχος υποχρεωτικού πεδίου.
+     */
     private static String required(
-            Map<?, ?> map, String key) {
+            Map<?, ?> map,
+            String key) {
 
         Object value = map.get(key);
 
-        if (!(value instanceof String text)
-                || text.isBlank()) {
+        if (!(value instanceof String)) {
 
             throw new IllegalArgumentException(
                     "Missing field: " + key);
+        }
+
+        String text = (String) value;
+
+        if (text.isBlank()) {
+
+            throw new IllegalArgumentException(
+                    "Empty field: " + key);
         }
 
         return text;
     }
 
     /**
-     * Μικρός JSON parser για τη δομή των δελτίων.
+     * Βοηθητική κλάση ανάγνωσης JSON.
+     * Χρησιμοποιείται για τη μορφή δεδομένων του Mock Server
+     * χωρίς να απαιτείται εξωτερική βιβλιοθήκη.
      */
     private static class JsonParser {
 
@@ -162,15 +251,19 @@ public class MeteoSubAdapter implements WeatherService {
         private int pos;
 
         JsonParser(String source) {
+
             this.source = Objects.requireNonNull(source);
+            this.pos = 0;
         }
 
         Object parse() {
 
             Object result = value();
+
             spaces();
 
             if (pos != source.length()) {
+
                 throw invalid();
             }
 
@@ -182,19 +275,35 @@ public class MeteoSubAdapter implements WeatherService {
             spaces();
 
             if (pos >= source.length()) {
+
                 throw invalid();
             }
 
-            return switch (source.charAt(pos)) {
+            char c = source.charAt(pos);
 
-                case '{' -> object();
-                case '[' -> array();
-                case '"' -> string();
-                case 'n' -> literal("null", null);
-                case 't' -> literal("true", true);
-                case 'f' -> literal("false", false);
-                default -> number();
-            };
+            switch (c) {
+
+                case '{':
+                    return object();
+
+                case '[':
+                    return array();
+
+                case '"':
+                    return string();
+
+                case 'n':
+                    return literal("null", null);
+
+                case 't':
+                    return literal("true", true);
+
+                case 'f':
+                    return literal("false", false);
+
+                default:
+                    return number();
+            }
         }
 
         private Map<String, Object> object() {
@@ -204,6 +313,7 @@ public class MeteoSubAdapter implements WeatherService {
             Map<String, Object> result = new HashMap<>();
 
             if (take('}')) {
+
                 return result;
             }
 
@@ -214,10 +324,13 @@ public class MeteoSubAdapter implements WeatherService {
                 expect(':');
 
                 if (result.containsKey(key)) {
+
                     throw invalid();
                 }
 
-                result.put(key, value());
+                Object fieldValue = value();
+
+                result.put(key, fieldValue);
 
             } while (take(','));
 
@@ -233,11 +346,14 @@ public class MeteoSubAdapter implements WeatherService {
             List<Object> result = new ArrayList<>();
 
             if (take(']')) {
+
                 return result;
             }
 
             do {
+
                 result.add(value());
+
             } while (take(','));
 
             expect(']');
@@ -253,50 +369,81 @@ public class MeteoSubAdapter implements WeatherService {
 
             while (pos < source.length()) {
 
-                char c = source.charAt(pos++);
+                char c = source.charAt(pos);
+
+                pos++;
 
                 if (c == '"') {
+
                     return result.toString();
                 }
 
                 if (c == '\\') {
 
                     if (pos >= source.length()) {
+
                         throw invalid();
                     }
 
-                    char escaped = source.charAt(pos++);
+                    char escaped = source.charAt(pos);
+
+                    pos++;
 
                     switch (escaped) {
 
-                        case '"', '\\', '/' ->
+                        case '"':
+                        case '\\':
+                        case '/':
                             result.append(escaped);
+                            break;
 
-                        case 'b' -> result.append('\b');
-                        case 'f' -> result.append('\f');
-                        case 'n' -> result.append('\n');
-                        case 'r' -> result.append('\r');
-                        case 't' -> result.append('\t');
+                        case 'b':
+                            result.append('\b');
+                            break;
 
-                        case 'u' -> {
+                        case 'f':
+                            result.append('\f');
+                            break;
+
+                        case 'n':
+                            result.append('\n');
+                            break;
+
+                        case 'r':
+                            result.append('\r');
+                            break;
+
+                        case 't':
+                            result.append('\t');
+                            break;
+
+                        case 'u':
 
                             if (pos + 4 > source.length()) {
+
                                 throw invalid();
                             }
 
-                            result.append((char) Integer.parseInt(
-                                    source.substring(pos, pos + 4),
-                                    16));
+                            String hex =
+                                    source.substring(pos, pos + 4);
+
+                            char unicode =
+                                    (char) Integer.parseInt(hex, 16);
+
+                            result.append(unicode);
 
                             pos += 4;
-                        }
 
-                        default -> throw invalid();
+                            break;
+
+                        default:
+                            throw invalid();
                     }
 
                 } else {
 
                     if (c < 32) {
+
                         throw invalid();
                     }
 
@@ -313,6 +460,7 @@ public class MeteoSubAdapter implements WeatherService {
 
             if (pos < source.length()
                     && source.charAt(pos) == '-') {
+
                 pos++;
             }
 
@@ -326,21 +474,28 @@ public class MeteoSubAdapter implements WeatherService {
             }
 
             if (digits == pos) {
+
                 throw invalid();
             }
 
             if (pos - digits > 1
                     && source.charAt(digits) == '0') {
+
                 throw invalid();
             }
 
-            return Integer.valueOf(
-                    source.substring(start, pos));
+            String numberText =
+                    source.substring(start, pos);
+
+            return Integer.valueOf(numberText);
         }
 
-        private Object literal(String text, Object value) {
+        private Object literal(
+                String text,
+                Object value) {
 
             if (!source.startsWith(text, pos)) {
+
                 throw invalid();
             }
 
@@ -357,6 +512,7 @@ public class MeteoSubAdapter implements WeatherService {
 
                 if (c != ' ' && c != '\n'
                         && c != '\r' && c != '\t') {
+
                     break;
                 }
 
@@ -372,6 +528,7 @@ public class MeteoSubAdapter implements WeatherService {
                     && source.charAt(pos) == c) {
 
                 pos++;
+
                 return true;
             }
 
@@ -381,6 +538,7 @@ public class MeteoSubAdapter implements WeatherService {
         private void expect(char c) {
 
             if (!take(c)) {
+
                 throw invalid();
             }
         }

@@ -12,6 +12,7 @@ import java.util.function.Function;
 
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.DocumentBuilder;
 
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -23,6 +24,11 @@ import gr.tuc.tuclines.integration.NetDataManager.GatewayException;
 import gr.tuc.tuclines.model.fleet.Port;
 import gr.tuc.tuclines.model.weather.WeatherReport;
 
+/**
+ * Adapter Design Pattern.
+ * Προσαρμόζει τα δεδομένα XML της HNMS
+ * στην κοινή διεπαφή WeatherService.
+ */
 public class HnmsAdapter implements WeatherService {
 
     private static final DateTimeFormatter FORMAT =
@@ -45,107 +51,31 @@ public class HnmsAdapter implements WeatherService {
         this.ports = Objects.requireNonNull(ports);
     }
 
+    /**
+     * Ανάκτηση και μετατροπή δελτίων καιρού.
+     */
     @Override
     public List<WeatherReport> fetch(
             LocalDateTime from,
             LocalDateTime to) throws GatewayException {
 
         if (!from.isBefore(to)) {
+
             throw new IllegalArgumentException(
                     "Invalid time interval.");
         }
+
+        // Ανάκτηση δεδομένων από την εξωτερική υπηρεσία.
 
         String xml = gateway.getHnmsDeltia(
                 from.format(FORMAT),
                 to.format(FORMAT));
 
+        // Προσαρμογή των δεδομένων στο εσωτερικό μοντέλο.
+
         try {
 
-            DocumentBuilderFactory factory =
-                    DocumentBuilderFactory.newInstance();
-
-            factory.setFeature(
-                    XMLConstants.FEATURE_SECURE_PROCESSING,
-                    true);
-
-            factory.setFeature(
-                    "http://apache.org/xml/features/disallow-doctype-decl",
-                    true);
-
-            factory.setAttribute(
-                    XMLConstants.ACCESS_EXTERNAL_DTD, "");
-
-            factory.setAttribute(
-                    XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
-
-            factory.setExpandEntityReferences(false);
-
-            Element root = factory.newDocumentBuilder()
-                    .parse(new InputSource(
-                            new StringReader(xml)))
-                    .getDocumentElement();
-
-            if (!"deltia".equals(root.getTagName())) {
-
-                throw new IllegalArgumentException(
-                        "Invalid XML root.");
-            }
-
-            NodeList nodes = root.getChildNodes();
-
-            List<WeatherReport> reports = new ArrayList<>();
-
-            for (int i = 0; i < nodes.getLength(); i++) {
-
-                Node node = nodes.item(i);
-
-                if (!(node instanceof Element b)) {
-                    continue;
-                }
-
-                if (!"deltio".equals(b.getTagName())) {
-
-                    throw new IllegalArgumentException(
-                            "Unexpected XML element.");
-                }
-
-                String kind = required(b, "eidos");
-
-                boolean ban = switch (kind) {
-
-                    case "PROGNOSI_ANEMOY" -> false;
-
-                    case "APAGOREFTIKO" -> true;
-
-                    default -> throw new IllegalArgumentException(
-                            "Unknown bulletin kind: " + kind);
-                };
-
-                String windText = b.getAttribute("mpofor");
-
-                int wind = windText.isBlank() && ban
-                        ? -1
-                        : Integer.parseInt(windText);
-
-                reports.add(WeatherBulletin.create(
-                        ports,
-                        required(b, "kodikos"),
-                        required(b, "limani"),
-                        LocalDateTime.parse(
-                                required(b, "ekdosi"), FORMAT),
-                        LocalDateTime.parse(
-                                required(b, "isxys_apo"), FORMAT),
-                        LocalDateTime.parse(
-                                required(b, "isxys_eos"), FORMAT),
-                        wind,
-                        ban,
-                        b.getAttribute("antikathista"),
-                        from,
-                        to
-                ));
-            }
-
-            return List.copyOf(reports);
+            return parseReports(xml, from, to);
 
         } catch (Exception e) {
 
@@ -154,8 +84,161 @@ public class HnmsAdapter implements WeatherService {
         }
     }
 
+    /**
+     * Ανάγνωση XML και δημιουργία λίστας δελτίων.
+     */
+    private List<WeatherReport> parseReports(
+            String xml,
+            LocalDateTime from,
+            LocalDateTime to) throws Exception {
+
+        DocumentBuilderFactory factory =
+                DocumentBuilderFactory.newInstance();
+
+        // Ρυθμίσεις ασφαλούς ανάγνωσης XML.
+
+        factory.setFeature(
+                XMLConstants.FEATURE_SECURE_PROCESSING,
+                true);
+
+        factory.setFeature(
+                "http://apache.org/xml/features/disallow-doctype-decl",
+                true);
+
+        factory.setAttribute(
+                XMLConstants.ACCESS_EXTERNAL_DTD, "");
+
+        factory.setAttribute(
+                XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+
+        factory.setExpandEntityReferences(false);
+
+        DocumentBuilder builder =
+                factory.newDocumentBuilder();
+
+        StringReader reader = new StringReader(xml);
+
+        InputSource source = new InputSource(reader);
+
+        Element root = builder.parse(source)
+                .getDocumentElement();
+
+        if (!"deltia".equals(root.getTagName())) {
+
+            throw new IllegalArgumentException(
+                    "Invalid XML root.");
+        }
+
+        NodeList nodes = root.getChildNodes();
+
+        List<WeatherReport> reports = new ArrayList<>();
+
+        for (int i = 0; i < nodes.getLength(); i++) {
+
+            Node node = nodes.item(i);
+
+            if (!(node instanceof Element)) {
+
+                continue;
+            }
+
+            Element bulletin = (Element) node;
+
+            if (!"deltio".equals(bulletin.getTagName())) {
+
+                throw new IllegalArgumentException(
+                        "Unexpected XML element.");
+            }
+
+            WeatherReport report =
+                    convertBulletin(bulletin, from, to);
+
+            reports.add(report);
+        }
+
+        return List.copyOf(reports);
+    }
+
+    /**
+     * Μετατροπή ενός δελτίου XML σε WeatherReport.
+     */
+    private WeatherReport convertBulletin(
+            Element bulletin,
+            LocalDateTime from,
+            LocalDateTime to) {
+
+        String kind = required(bulletin, "eidos");
+
+        boolean ban;
+
+        switch (kind) {
+
+            case "PROGNOSI_ANEMOY":
+                ban = false;
+                break;
+
+            case "APAGOREFTIKO":
+                ban = true;
+                break;
+
+            default:
+                throw new IllegalArgumentException(
+                        "Unknown bulletin kind: " + kind);
+        }
+
+        // Ανάγνωση έντασης ανέμου.
+
+        String windText = bulletin.getAttribute("mpofor");
+
+        int wind;
+
+        if (windText.isBlank() && ban) {
+
+            wind = -1;
+
+        } else {
+
+            wind = Integer.parseInt(windText);
+        }
+
+        // Ανάγνωση των κοινών πεδίων του δελτίου.
+
+        String id = required(bulletin, "kodikos");
+
+        String portCode = required(bulletin, "limani");
+
+        LocalDateTime issuedAt = LocalDateTime.parse(
+                required(bulletin, "ekdosi"), FORMAT);
+
+        LocalDateTime validFrom = LocalDateTime.parse(
+                required(bulletin, "isxys_apo"), FORMAT);
+
+        LocalDateTime validTo = LocalDateTime.parse(
+                required(bulletin, "isxys_eos"), FORMAT);
+
+        String supersedes =
+                bulletin.getAttribute("antikathista");
+
+        return WeatherBulletin.create(
+                ports,
+                id,
+                portCode,
+                issuedAt,
+                validFrom,
+                validTo,
+                wind,
+                ban,
+                supersedes,
+                from,
+                to);
+    }
+
+    /**
+     * Έλεγχος υποχρεωτικού χαρακτηριστικού XML.
+     */
     private static String required(
-            Element element, String attribute) {
+            Element element,
+            String attribute) {
 
         String value = element.getAttribute(attribute);
 

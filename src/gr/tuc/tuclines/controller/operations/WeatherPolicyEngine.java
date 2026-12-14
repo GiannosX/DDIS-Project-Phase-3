@@ -4,11 +4,9 @@ package gr.tuc.tuclines.controller.operations;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 import gr.tuc.tuclines.model.fleet.Port;
 import gr.tuc.tuclines.model.policy.OperatingPolicy;
@@ -25,46 +23,126 @@ public class WeatherPolicyEngine {
     private final OperatingPolicy policy =
             OperatingPolicy.getInstance();
 
-    // Ώρα αναχώρησης πριν από την επιβολή καθυστέρησης.
+    // Ώρα αναχώρησης πριν από την καθυστέρηση.
+
     private final Map<Sailing, LocalDateTime> departureBeforeDelay =
             new HashMap<>();
 
     // Αποφυγή επαναλαμβανόμενων προειδοποιήσεων.
-    private final Map<Sailing, Set<String>> sentWarnings =
+
+    private final Map<Sailing, List<String>> sentWarnings =
             new HashMap<>();
 
     /**
-     * Αποτέλεσμα αξιολόγησης για χρήση από το SimulationEngine.
+     * Αποτέλεσμα αξιολόγησης για το SimulationEngine.
      */
-    public record Result(
-            boolean cancelledNow,
-            boolean sailingChanged,
-            boolean warning,
-            boolean freeCancellationAllowed) {
+    public static final class Result {
+
+        private final boolean cancelledNow;
+        private final boolean sailingChanged;
+        private final boolean warning;
+        private final boolean freeCancellationAllowed;
+
+        public Result(
+                boolean cancelledNow,
+                boolean sailingChanged,
+                boolean warning,
+                boolean freeCancellationAllowed) {
+
+            this.cancelledNow = cancelledNow;
+            this.sailingChanged = sailingChanged;
+            this.warning = warning;
+            this.freeCancellationAllowed =
+                    freeCancellationAllowed;
+        }
+
+        public boolean cancelledNow() {
+
+            return cancelledNow;
+        }
+
+        public boolean sailingChanged() {
+
+            return sailingChanged;
+        }
+
+        public boolean warning() {
+
+            return warning;
+        }
+
+        public boolean freeCancellationAllowed() {
+
+            return freeCancellationAllowed;
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+
+            if (this == obj) {
+                return true;
+            }
+
+            if (!(obj instanceof Result)) {
+                return false;
+            }
+
+            Result other = (Result) obj;
+
+            return cancelledNow == other.cancelledNow
+                    && sailingChanged == other.sailingChanged
+                    && warning == other.warning
+                    && freeCancellationAllowed
+                            == other.freeCancellationAllowed;
+        }
+
+        @Override
+        public int hashCode() {
+
+            return Objects.hash(
+                    cancelledNow,
+                    sailingChanged,
+                    warning,
+                    freeCancellationAllowed);
+        }
+
+        @Override
+        public String toString() {
+
+            return "Result[cancelledNow=" + cancelledNow
+                    + ", sailingChanged=" + sailingChanged
+                    + ", warning=" + warning
+                    + ", freeCancellationAllowed="
+                    + freeCancellationAllowed + "]";
+        }
     }
 
     /**
-     * Αξιολόγηση ενός δρομολογίου στον εικονικό χρόνο.
+     * Αξιολόγηση δρομολογίου στον εικονικό χρόνο.
      */
-    public Result evaluate(Sailing sailing, LocalDateTime now) {
+    public Result evaluate(
+            Sailing sailing,
+            LocalDateTime now) {
 
         Objects.requireNonNull(sailing);
         Objects.requireNonNull(now);
 
-        SailingStatus previousStatus = sailing.getStatus();
+        SailingStatus previousStatus =
+                sailing.getStatus();
 
         LocalDateTime previousDeparture =
                 sailing.getEstimatedDeparture();
 
         // Δεν επηρεάζονται ολοκληρωμένα, ακυρωμένα
         // ή ήδη αναχωρημένα δρομολόγια.
+
         if (!sailing.isPreDeparture()
                 && previousStatus != SailingStatus.DELAYED) {
 
-            departureBeforeDelay.remove(sailing);
-            sentWarnings.remove(sailing);
+            clearSailingData(sailing);
 
-            return new Result(false, false, false, false);
+            return new Result(
+                    false, false, false, false);
         }
 
         Port departurePort =
@@ -73,124 +151,163 @@ public class WeatherPolicyEngine {
         Port arrivalPort =
                 sailing.getRoute().getArrivalPort();
 
-        boolean wasDelayed =
-                previousStatus == SailingStatus.DELAYED;
+        // FR-OPS-02 και FR-OPS-03:
+        // Έλεγχος απαγορευτικού και καθυστέρησης.
 
-        LocalDateTime baseDeparture = wasDelayed
-                ? departureBeforeDelay.getOrDefault(
-                        sailing, sailing.getScheduledDeparture())
-                : previousDeparture;
+        boolean cancelled = applySailingBan(
+                sailing,
+                departurePort,
+                now,
+                previousStatus,
+                previousDeparture);
 
-        // Έλεγχος απαγορευτικού στο λιμάνι αναχώρησης.
-        LocalDateTime banEnd = findBanEnd(
-                departurePort, baseDeparture, now);
+        if (cancelled) {
 
-        boolean affectedByBan =
-                banEnd.isAfter(baseDeparture);
-
-        if (affectedByBan || wasDelayed) {
-
-            LocalDateTime newDeparture = banEnd;
-
-            // Περίπτωση άρσης ή αντικατάστασης απαγορευτικού.
-            if (wasDelayed && !affectedByBan
-                    && now.isAfter(baseDeparture)) {
-
-                newDeparture = now;
-            }
-
-            departureBeforeDelay.putIfAbsent(
-                    sailing, baseDeparture);
-
-            // Ενημέρωση της εκτιμώμενης αναχώρησης.
-            if (!wasDelayed
-                    || !newDeparture.equals(previousDeparture)) {
-
-                sailing.delay(newDeparture);
-            }
-
-            // FR-OPS-03: Αυτόματη ακύρωση.
-            if (sailing.delayMinutes()
-                    >= policy.getCancelDelayLimit()) {
-
-                sailing.cancel();
-
-                departureBeforeDelay.remove(sailing);
-                sentWarnings.remove(sailing);
-
-                return new Result(true, true, false, false);
-            }
-
-            // Λήξη απαγορευτικού: επιστροφή στο History State.
-            if (!newDeparture.isAfter(now)
-                    || !affectedByBan) {
-
-                sailing.changeTime(newDeparture);
-                departureBeforeDelay.remove(sailing);
-            }
+            return new Result(
+                    true, true, false, false);
         }
 
-        // Έλεγχος πρόγνωσης στα δύο λιμάνια.
-        List<WeatherReport> forecasts = new ArrayList<>();
+        // Συλλογή προγνώσεων στα δύο λιμάνια.
 
-        addForecasts(forecasts, departurePort,
-                sailing.getEstimatedDeparture(), now);
+        List<WeatherReport> forecasts =
+                new ArrayList<>();
 
-        addForecasts(forecasts, arrivalPort,
-                sailing.getEstimatedArrival(), now);
+        addForecasts(
+                forecasts,
+                departurePort,
+                sailing.getEstimatedDeparture(),
+                now);
+
+        addForecasts(
+                forecasts,
+                arrivalPort,
+                sailing.getEstimatedArrival(),
+                now);
 
         // FR-OPS-04: Ειδικό όριο μποφόρ πλοίου.
-        // Για την Αράδαινα το όριο είναι 7 Bf.
-        int shipLimit =
-                sailing.getShip().getCancelBeaufortLimit();
 
-        if (shipLimit > 0) {
+        if (exceedsShipLimit(sailing, forecasts)) {
 
-            for (WeatherReport report : forecasts) {
+            cancelSailing(sailing);
 
-                if (report.exceedsLimit(shipLimit)) {
-
-                    sailing.cancel();
-
-                    departureBeforeDelay.remove(sailing);
-                    sentWarnings.remove(sailing);
-
-                    return new Result(true, true, false, false);
-                }
-            }
+            return new Result(
+                    true, true, false, false);
         }
 
-        // FR-OPS-05: Προειδοποίηση πιθανής διαταραχής.
-        boolean warning = false;
+        // FR-OPS-05: Προειδοποιήσεις καιρού.
 
-        for (WeatherReport report : forecasts) {
+        boolean warning =
+                checkWarnings(sailing, forecasts);
 
-            if (report.exceedsLimit(
-                    policy.getWarningBeaufortLimit())) {
-
-                String warningId = report.getPort().getCode()
-                        + ":" + report.getBulletinId();
-
-                Set<String> warnings = sentWarnings
-                        .computeIfAbsent(sailing,
-                                key -> new HashSet<>());
-
-                if (warnings.add(warningId)) {
-                    warning = true;
-                }
-            }
-        }
+        // Έλεγχος αλλαγής κατάστασης ή ώρας.
 
         boolean sailingChanged =
                 previousStatus != sailing.getStatus()
                 || !previousDeparture.equals(
                         sailing.getEstimatedDeparture());
 
+        boolean freeCancellation =
+                isFreeCancellationAllowed(sailing);
+
         return new Result(
                 false,
                 sailingChanged,
                 warning,
-                isFreeCancellationAllowed(sailing));
+                freeCancellation);
+    }
+
+    /**
+     * Εφαρμογή απαγορευτικού απόπλου.
+     * Επιστρέφει true αν ακυρώθηκε το δρομολόγιο.
+     */
+    private boolean applySailingBan(
+            Sailing sailing,
+            Port departurePort,
+            LocalDateTime now,
+            SailingStatus previousStatus,
+            LocalDateTime previousDeparture) {
+
+        boolean wasDelayed =
+                previousStatus == SailingStatus.DELAYED;
+
+        LocalDateTime baseDeparture;
+
+        if (wasDelayed) {
+
+            baseDeparture =
+                    departureBeforeDelay.get(sailing);
+
+            if (baseDeparture == null) {
+
+                baseDeparture =
+                        sailing.getScheduledDeparture();
+            }
+
+        } else {
+
+            baseDeparture = previousDeparture;
+        }
+
+        LocalDateTime banEnd = findBanEnd(
+                departurePort, baseDeparture, now);
+
+        boolean affectedByBan =
+                banEnd.isAfter(baseDeparture);
+
+        if (!affectedByBan && !wasDelayed) {
+
+            return false;
+        }
+
+        LocalDateTime newDeparture = banEnd;
+
+        // Περίπτωση άρσης ή αντικατάστασης
+        // του απαγορευτικού.
+
+        if (wasDelayed && !affectedByBan
+                && now.isAfter(baseDeparture)) {
+
+            newDeparture = now;
+        }
+
+        // Αποθήκευση της ώρας πριν από την καθυστέρηση.
+
+        if (!departureBeforeDelay.containsKey(sailing)) {
+
+            departureBeforeDelay.put(
+                    sailing, baseDeparture);
+        }
+
+        // Ενημέρωση εκτιμώμενης αναχώρησης.
+
+        if (!wasDelayed
+                || !newDeparture.equals(previousDeparture)) {
+
+            sailing.delay(newDeparture);
+        }
+
+        // FR-OPS-03: Αυτόματη ακύρωση.
+
+        if (sailing.delayMinutes()
+                >= policy.getCancelDelayLimit()) {
+
+            cancelSailing(sailing);
+
+            return true;
+        }
+
+        // Λήξη απαγορευτικού.
+        // Επιστροφή στο History State.
+
+        if (!newDeparture.isAfter(now)
+                || !affectedByBan) {
+
+            sailing.changeTime(newDeparture);
+
+            departureBeforeDelay.remove(sailing);
+        }
+
+        return false;
     }
 
     /**
@@ -210,11 +327,14 @@ public class WeatherPolicyEngine {
 
             extended = false;
 
-            for (WeatherReport report : port.getWeatherReports()) {
+            for (WeatherReport report :
+                    port.getWeatherReports()) {
 
-                // Δεν χρησιμοποιούμε δελτία που δεν έχουν
+                // Αγνοούνται δελτία που δεν έχουν
                 // ακόμη παραληφθεί στον εικονικό χρόνο.
+
                 if (report.getReceivedAt().isAfter(now)) {
+
                     continue;
                 }
 
@@ -234,7 +354,7 @@ public class WeatherPolicyEngine {
     }
 
     /**
-     * Συλλογή των σχετικών προγνώσεων ενός λιμανιού.
+     * Συλλογή σχετικών προγνώσεων ενός λιμανιού.
      */
     private void addForecasts(
             List<WeatherReport> forecasts,
@@ -242,7 +362,8 @@ public class WeatherPolicyEngine {
             LocalDateTime at,
             LocalDateTime now) {
 
-        for (WeatherReport report : port.getWeatherReports()) {
+        for (WeatherReport report :
+                port.getWeatherReports()) {
 
             if (!report.isSailingBan()
                     && !report.getReceivedAt().isAfter(now)
@@ -254,10 +375,100 @@ public class WeatherPolicyEngine {
     }
 
     /**
+     * FR-OPS-04:
+     * Έλεγχος ειδικού ορίου μποφόρ του πλοίου.
+     */
+    private boolean exceedsShipLimit(
+            Sailing sailing,
+            List<WeatherReport> forecasts) {
+
+        int shipLimit =
+                sailing.getShip().getCancelBeaufortLimit();
+
+        if (shipLimit <= 0) {
+
+            return false;
+        }
+
+        for (WeatherReport report : forecasts) {
+
+            if (report.exceedsLimit(shipLimit)) {
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * FR-OPS-05:
+     * Έλεγχος προειδοποιήσεων πιθανής διαταραχής.
+     */
+    private boolean checkWarnings(
+            Sailing sailing,
+            List<WeatherReport> forecasts) {
+
+        boolean warning = false;
+
+        for (WeatherReport report : forecasts) {
+
+            if (report.exceedsLimit(
+                    policy.getWarningBeaufortLimit())) {
+
+                String warningId =
+                        report.getPort().getCode()
+                        + ":"
+                        + report.getBulletinId();
+
+                List<String> warnings =
+                        sentWarnings.get(sailing);
+
+                if (warnings == null) {
+
+                    warnings = new ArrayList<>();
+
+                    sentWarnings.put(sailing, warnings);
+                }
+
+                // Αποφυγή διπλής προειδοποίησης.
+
+                if (!warnings.contains(warningId)) {
+
+                    warnings.add(warningId);
+
+                    warning = true;
+                }
+            }
+        }
+
+        return warning;
+    }
+
+    /**
+     * Ακύρωση δρομολογίου και καθαρισμός
+     * των βοηθητικών δεδομένων του.
+     */
+    private void cancelSailing(Sailing sailing) {
+
+        sailing.cancel();
+
+        clearSailingData(sailing);
+    }
+
+    private void clearSailingData(Sailing sailing) {
+
+        departureBeforeDelay.remove(sailing);
+
+        sentWarnings.remove(sailing);
+    }
+
+    /**
      * BR-05, FR-PAY-04:
      * Δικαίωμα πλήρους επιστροφής λόγω καθυστέρησης.
      */
-    public boolean isFreeCancellationAllowed(Sailing sailing) {
+    public boolean isFreeCancellationAllowed(
+            Sailing sailing) {
 
         return (sailing.isPreDeparture()
                 || sailing.getStatus() == SailingStatus.DELAYED)
@@ -266,11 +477,13 @@ public class WeatherPolicyEngine {
     }
 
     /**
-     * Καθαρισμός βοηθητικών δεδομένων πριν από νέα προσομοίωση.
+     * Καθαρισμός βοηθητικών δεδομένων
+     * πριν από νέα προσομοίωση.
      */
     public void reset() {
 
         departureBeforeDelay.clear();
+
         sentWarnings.clear();
     }
 }
