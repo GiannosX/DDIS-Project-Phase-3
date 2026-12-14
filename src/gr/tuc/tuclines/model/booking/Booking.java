@@ -1,0 +1,348 @@
+package gr.tuc.tuclines.model.booking;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+import gr.tuc.tuclines.model.agency.Agency;
+import gr.tuc.tuclines.model.finance.FinancialTransaction;
+import gr.tuc.tuclines.model.finance.PromoCode;
+import gr.tuc.tuclines.model.fleet.Cabin;
+import gr.tuc.tuclines.model.policy.BusinessRules;
+import gr.tuc.tuclines.model.policy.OperatingPolicy;
+import gr.tuc.tuclines.model.schedule.Sailing;
+import gr.tuc.tuclines.model.schedule.SailingStatus;
+import gr.tuc.tuclines.model.users.Customer;
+
+/**
+ * «entity» Booking — booking of a customer or an agency. The transition methods follow the
+ * Booking state machine (8b). A transition that is not allowed throws IllegalStateException.
+ */
+public class Booking {
+
+    private final String code;
+    private final LocalDateTime createdAt;
+    private final LocalDateTime holdExpiresAt;
+    private BookingStatus status = BookingStatus.HELD;
+    private final SalesChannel salesChannel;
+    private double totalAmount;
+
+    /** Booking 0..* — made for — 1 Sailing */
+    private final Sailing sailing;
+    /** Customer 0..1 — makes — 0..* Booking (null for a ticket office sale without an account, or for an agency) */
+    private final Customer customer;
+    /** Agency 0..1 — makes — 0..* Booking */
+    private final Agency agency;
+    /** Booking 0..* — uses — 0..1 PromoCode */
+    private PromoCode promoCode;
+
+    /** ADDITION (not in the diagram): agencyRef. ISSUE/CANCEL refer to the booking with it. */
+    private final String agencyRef;
+    /**
+     * ADDITION (not in the diagram): quantities held by an agency RESERVE. The RESERVE
+     * gives categories and quantities without passengers. The passengers come later with the ISSUE.
+     */
+    private final Map<SeatCategory, Integer> reservedSeats = new EnumMap<>(SeatCategory.class);
+    private final Map<VehicleType, Integer> reservedVehicles = new EnumMap<>(VehicleType.class);
+
+    /** Booking 1 ◆— includes — 1..* Passenger */
+    private final List<Passenger> passengers = new ArrayList<>();
+    /** Booking 1 ◆— includes — 0..* Vehicle */
+    private final List<Vehicle> vehicles = new ArrayList<>();
+    private final List<Ticket> tickets = new ArrayList<>();
+    /** FinancialTransaction 0..* — concerns — 0..1 Booking */
+    private final List<FinancialTransaction> transactions = new ArrayList<>();
+
+    private Booking(String code, Sailing sailing, Customer customer, Agency agency, String agencyRef,
+                    SalesChannel channel, LocalDateTime createdAt, LocalDateTime holdExpiresAt) {
+        this.code = Objects.requireNonNull(code, "code");
+        this.sailing = Objects.requireNonNull(sailing, "sailing");
+        this.customer = customer;
+        this.agency = agency;
+        this.agencyRef = agencyRef;
+        this.salesChannel = Objects.requireNonNull(channel, "channel");
+        this.createdAt = Objects.requireNonNull(createdAt, "createdAt");
+        this.holdExpiresAt = holdExpiresAt;
+        sailing.addBooking(this);
+        if (customer != null) {
+            customer.addBooking(this);
+        }
+        if (agency != null) {
+            agency.addBooking(this);
+        }
+    }
+
+    /** Booking from the web site or the ticket office. Held for holdDuration minutes (FR-BK-05). */
+    public static Booking forCustomer(String code, Sailing sailing, Customer customer,
+                                      SalesChannel channel, LocalDateTime now) {
+        if (channel == SalesChannel.AGENCY) {
+            throw new IllegalArgumentException("For agencies use forAgency");
+        }
+        if (channel == SalesChannel.WEB && customer == null) {
+            throw new IllegalArgumentException("A web booking needs a logged-in customer");
+        }
+        LocalDateTime hold = now.plusMinutes(OperatingPolicy.getInstance().getHoldDuration());
+        return new Booking(code, sailing, customer, null, null, channel, now, hold);
+    }
+
+    /** Agency booking: expires 24 hours later, or 6 hours before departure if that is earlier (BR-06). */
+    public static Booking forAgency(String code, Sailing sailing, Agency agency, String agencyRef, LocalDateTime now) {
+        Objects.requireNonNull(agency, "agency");
+        if (agencyRef == null || agencyRef.isBlank()) {
+            throw new IllegalArgumentException("agencyRef is required");
+        }
+        LocalDateTime after24h = now.plusHours(BusinessRules.AGENCY_HOLD_HOURS);
+        LocalDateTime before6h = sailing.getEstimatedDeparture().minusHours(BusinessRules.AGENCY_HOLD_HOURS_BEFORE_DEPARTURE);
+        LocalDateTime hold = after24h.isBefore(before6h) ? after24h : before6h;
+        return new Booking(code, sailing, null, agency, agencyRef, SalesChannel.AGENCY, now, hold);
+    }
+
+    // ------------------------------------------------------------------
+    // Contents of the booking (only in Held)
+    // ------------------------------------------------------------------
+
+    public void addPassenger(Passenger passenger) {
+        requireStatus(BookingStatus.HELD, "addPassenger");
+        if (passengers.size() >= BusinessRules.MAX_PASSENGERS_PER_BOOKING) {
+            throw new IllegalStateException("At most " + BusinessRules.MAX_PASSENGERS_PER_BOOKING + " passengers per booking (BR-03)");
+        }
+        passenger.attachTo(this);
+        passengers.add(passenger);
+    }
+
+    public void addVehicle(Vehicle vehicle) {
+        requireStatus(BookingStatus.HELD, "addVehicle");
+        Passenger driver = vehicle.getDriver();
+        String problem = null;
+        if (!passengers.contains(driver)) {
+            problem = "The driver must be a passenger of the booking (BR-03)";
+        } else if (!driver.occupiesSeat()) {
+            problem = "An infant cannot be a driver";
+        }
+        if (problem != null) {
+            driver.setDrivenVehicle(null); // the vehicle is rejected: the passenger is no longer its driver
+            throw new IllegalArgumentException(problem);
+        }
+        vehicle.attachTo(this);
+        vehicles.add(vehicle);
+    }
+
+    /** Agency RESERVE: holds a quantity per category, without passengers. */
+    public void reserve(SeatCategory category, int quantity) {
+        requireStatus(BookingStatus.HELD, "reserve");
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("The quantity must be positive");
+        }
+        reservedSeats.merge(category, quantity, Integer::sum);
+    }
+
+    public void reserve(VehicleType type, int quantity) {
+        requireStatus(BookingStatus.HELD, "reserve");
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("The quantity must be positive");
+        }
+        reservedVehicles.merge(type, quantity, Integer::sum);
+    }
+
+    public void setPromoCode(PromoCode promoCode) {
+        requireStatus(BookingStatus.HELD, "setPromoCode");
+        this.promoCode = promoCode;
+    }
+
+    // ------------------------------------------------------------------
+    // Amounts
+    // ------------------------------------------------------------------
+
+    /** Total: fares after discounts + fee per ticket (FR-BK-02, FR-BK-03). */
+    public double calculateTotal() {
+        double sum = 0;
+        for (Passenger p : passengers) {
+            sum += p.calculateFare() + p.fee();
+        }
+        for (Vehicle v : vehicles) {
+            sum += v.calculateFare() + BusinessRules.TICKET_FEE;
+        }
+        totalAmount = BusinessRules.round2(sum);
+        return totalAmount;
+    }
+
+    /** The sum of the fees (not refunded when the customer cancels, BR-04). */
+    public double totalFees() {
+        double fees = passengers.stream().mapToDouble(Passenger::fee).sum()
+                + vehicles.size() * BusinessRules.TICKET_FEE;
+        return BusinessRules.round2(fees);
+    }
+
+    /**
+     * The amount refunded if it is cancelled now (BR-04, BR-05, FR-PAY-03, FR-PAY-04):
+     * <ul>
+     *   <li>sailing cancelled by the company or delay &gt;= freeCancelDelayLimit: 100% + fee</li>
+     *   <li>more than 7 days before: 90% of the fare</li>
+     *   <li>from 7 days to 24 hours before: 50% of the fare</li>
+     *   <li>less than 24 hours before: 0%</li>
+     * </ul>
+     */
+    public double calculateRefund(LocalDateTime now) {
+        if (status != BookingStatus.PAID && status != BookingStatus.CANCELLED) {
+            return 0.0;
+        }
+        if (sailing.getStatus() == SailingStatus.CANCELLED
+                || sailing.delayMinutes() >= OperatingPolicy.getInstance().getFreeCancelDelayLimit()) {
+            return totalAmount;
+        }
+        double fareOnly = totalAmount - totalFees();
+        Duration untilDeparture = Duration.between(now, sailing.getEstimatedDeparture());
+        double rate;
+        if (untilDeparture.compareTo(Duration.ofDays(7)) > 0) {
+            rate = BusinessRules.REFUND_MORE_THAN_7_DAYS;
+        } else if (untilDeparture.compareTo(Duration.ofHours(24)) >= 0) {
+            rate = BusinessRules.REFUND_7_DAYS_TO_24_HOURS;
+        } else {
+            rate = BusinessRules.REFUND_LESS_THAN_24_HOURS;
+        }
+        return BusinessRules.round2(fareOnly * rate);
+    }
+
+    // ------------------------------------------------------------------
+    // Transitions (Booking state machine)
+    // ------------------------------------------------------------------
+
+    /** Held -> Paid: issues e-tickets for every passenger and vehicle (FR-BK-09). */
+    public void confirmPayment(LocalDateTime now) {
+        requireStatus(BookingStatus.HELD, "confirmPayment");
+        if (isExpired(now)) {
+            throw new IllegalStateException("The hold of booking " + code + " has expired");
+        }
+        if (passengers.isEmpty()) {
+            throw new IllegalStateException("The booking needs at least one passenger (BR-03)");
+        }
+        calculateTotal();
+        for (int i = 0; i < passengers.size(); i++) {
+            tickets.add(Ticket.forPassenger(code + "-P" + (i + 1), passengers.get(i)));
+        }
+        for (int i = 0; i < vehicles.size(); i++) {
+            tickets.add(Ticket.forVehicle(code + "-V" + (i + 1), vehicles.get(i)));
+        }
+        status = BookingStatus.PAID;
+    }
+
+    public boolean isExpired(LocalDateTime now) {
+        return status == BookingStatus.HELD && !now.isBefore(holdExpiresAt);
+    }
+
+    /** Held -> Expired: releases the seats. */
+    public void expire() {
+        requireStatus(BookingStatus.HELD, "expire");
+        status = BookingStatus.EXPIRED;
+    }
+
+    /**
+     * Paid -> Cancelled: by the customer or the agency, or because the company cancelled the sailing.
+     * The refund amount is given by {@link #calculateRefund(LocalDateTime)}, before this call.
+     * Also allowed from Held, for an agency CANCEL before the ISSUE (not in 8b).
+     */
+    public void cancel() {
+        if (status != BookingStatus.PAID && status != BookingStatus.HELD) {
+            throw illegal("cancel");
+        }
+        tickets.stream().filter(t -> t.getStatus() == TicketStatus.ISSUED).forEach(Ticket::cancel);
+        status = BookingStatus.CANCELLED;
+    }
+
+    /**
+     * ADDITION (not in the diagram): Paid -> Completed or NoShow when the ship departs.
+     * Completed if at least one passenger boarded.
+     */
+    public void onSailingDeparted() {
+        requireStatus(BookingStatus.PAID, "onSailingDeparted");
+        boolean anyBoarded = passengers.stream().anyMatch(Passenger::isBoarded);
+        status = anyBoarded ? BookingStatus.COMPLETED : BookingStatus.NO_SHOW;
+    }
+
+    // ------------------------------------------------------------------
+    // Capacity
+    // ------------------------------------------------------------------
+
+    /** Does it hold seats in the stock of the sailing? (Held or Paid) */
+    public boolean holdsCapacity() {
+        return status == BookingStatus.HELD || status == BookingStatus.PAID;
+    }
+
+    /** Units of the category: seats, or cabins for CABIN_2/CABIN_4 (one cabin = one unit). */
+    public int unitsOf(SeatCategory category) {
+        int fromPassengers;
+        if (category.isCabin()) {
+            Set<Cabin> cabins = new HashSet<>();
+            int unassigned = 0;
+            for (Passenger p : passengers) {
+                if (p.getSeatCategory() == category && p.occupiesSeat()) {
+                    if (p.getCabin() != null) {
+                        cabins.add(p.getCabin());
+                    } else {
+                        unassigned++;
+                    }
+                }
+            }
+            fromPassengers = cabins.size() + unassigned;
+        } else {
+            fromPassengers = (int) passengers.stream()
+                    .filter(p -> p.getSeatCategory() == category && p.occupiesSeat())
+                    .count();
+        }
+        return Math.max(fromPassengers, reservedSeats.getOrDefault(category, 0));
+    }
+
+    public int unitsOf(VehicleType type) {
+        int fromVehicles = (int) vehicles.stream().filter(v -> v.getType() == type).count();
+        return Math.max(fromVehicles, reservedVehicles.getOrDefault(type, 0));
+    }
+
+    public void addTransaction(FinancialTransaction transaction) {
+        if (transaction.getBooking() != this) {
+            throw new IllegalArgumentException("The transaction concerns another booking");
+        }
+        if (!transactions.contains(transaction)) {
+            transactions.add(transaction);
+        }
+    }
+
+    private void requireStatus(BookingStatus expected, String transition) {
+        if (status != expected) {
+            throw illegal(transition);
+        }
+    }
+
+    private IllegalStateException illegal(String transition) {
+        return new IllegalStateException("Transition " + transition + "() not allowed from " + status + " (" + code + ")");
+    }
+
+    public String getCode() { return code; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public LocalDateTime getHoldExpiresAt() { return holdExpiresAt; }
+    public BookingStatus getStatus() { return status; }
+    public SalesChannel getSalesChannel() { return salesChannel; }
+    public double getTotalAmount() { return totalAmount; }
+    public Sailing getSailing() { return sailing; }
+    public Customer getCustomer() { return customer; }
+    public Agency getAgency() { return agency; }
+    public PromoCode getPromoCode() { return promoCode; }
+    public String getAgencyRef() { return agencyRef; }
+    public Map<SeatCategory, Integer> getReservedSeats() { return Collections.unmodifiableMap(reservedSeats); }
+    public Map<VehicleType, Integer> getReservedVehicles() { return Collections.unmodifiableMap(reservedVehicles); }
+    public List<Passenger> getPassengers() { return Collections.unmodifiableList(passengers); }
+    public List<Vehicle> getVehicles() { return Collections.unmodifiableList(vehicles); }
+    public List<Ticket> getTickets() { return Collections.unmodifiableList(tickets); }
+    public List<FinancialTransaction> getTransactions() { return Collections.unmodifiableList(transactions); }
+
+    @Override
+    public String toString() {
+        return code + " " + sailing.getId() + " [" + status + "] " + totalAmount + " EUR";
+    }
+}
