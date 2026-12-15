@@ -19,7 +19,7 @@ public class NetDataManager {
         private final int status;
         private final boolean isTransient;
 
-        GatewayException(String message, int status, boolean isTransient, Throwable cause) {
+        public GatewayException(String message, int status, boolean isTransient, Throwable cause) {
             super(message, cause);
             this.status = status;
             this.isTransient = isTransient;
@@ -74,8 +74,14 @@ public class NetDataManager {
     public String postResults(String resultsJson) throws GatewayException {
         return call(() -> client.postResults(resultsJson), JSON_BODY);
     }
+    public String getResults() throws GatewayException {
+        return call(client::getResults, JSON_BODY);
+    }
     public String postSalesEvents(String eventsJson) throws GatewayException {
         return call(() -> client.postSalesEvents(eventsJson), JSON_BODY);
+    }
+    public String getSalesEvents() throws GatewayException {
+        return call(client::getSalesEvents, JSON_BODY);
     }
 
     // ---- Weather Service ----

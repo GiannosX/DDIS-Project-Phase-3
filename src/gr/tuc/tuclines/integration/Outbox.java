@@ -16,6 +16,16 @@ public class Outbox<T> {
         pending.add(item);
     }
 
+    public synchronized void addAll(Collection<T> items) {
+        if (items != null) {
+            pending.addAll(items);
+        }
+    }
+
+    public synchronized int size() {
+        return pending.size();
+    }
+
     /** Αντίγραφο των εκκρεμών, στη σειρά που μπήκαν. */
     public synchronized List<T> pending() {
         return new ArrayList<>(pending);
