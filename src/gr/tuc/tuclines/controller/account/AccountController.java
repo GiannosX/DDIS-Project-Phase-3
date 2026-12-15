@@ -8,8 +8,8 @@ import gr.tuc.tuclines.model.booking.Booking;
 import gr.tuc.tuclines.model.finance.PaymentMethod;
 import gr.tuc.tuclines.model.notification.NotificationChannel;
 import gr.tuc.tuclines.model.users.Customer;
-import gr.tuc.tuclines.persistence.DAOFactory;
 import gr.tuc.tuclines.persistence.dao.CustomerDAO;
+import gr.tuc.tuclines.persistence.dao.DAOFactory;
 
 /**
  * «control» Εγγραφή, σύνδεση, προφίλ, μέθοδοι πληρωμής (FR-CUST-01..03).
@@ -31,7 +31,7 @@ public class AccountController {
             throw new IllegalArgumentException("Το email χρησιμοποιείται ήδη σε άλλον λογαριασμό");
         }
         Customer customer = new Customer(fullName, normalizedEmail, plainPassword, mobile, channel);
-        customerDAO.save(customer);
+        customerDAO.storeCustomer(customer);
         this.currentCustomer = customer;
         return customer;
     }
@@ -61,14 +61,14 @@ public class AccountController {
     public void addPaymentMethod(Customer customer, PaymentMethod method) {
         requireAccess(customer);
         customer.addPaymentMethod(method);
-        customerDAO.save(customer);
+        customerDAO.storeCustomer(customer);
     }
 
     public boolean removePaymentMethod(Customer customer, PaymentMethod method) {
         requireAccess(customer);
         boolean removed = customer.removePaymentMethod(method);
         if (removed) {
-            customerDAO.save(customer);
+            customerDAO.storeCustomer(customer);
         }
         return removed;
     }
@@ -79,7 +79,7 @@ public class AccountController {
         customer.setFullName(fullName);
         customer.setMobile(mobile);
         customer.setNotificationChannel(channel);
-        customerDAO.save(customer);
+        customerDAO.storeCustomer(customer);
     }
 
     /** FR-CUST-03: Προβολή κρατήσεων του πελάτη. */
@@ -93,11 +93,11 @@ public class AccountController {
             return Optional.empty();
         }
         String normalized = email.trim().toLowerCase();
-        Optional<Customer> direct = customerDAO.find(normalized);
+        Optional<Customer> direct = Optional.ofNullable(customerDAO.loadCustomer(normalized));
         if (direct.isPresent()) {
             return direct;
         }
-        return customerDAO.findAll().stream()
+        return customerDAO.loadCustomers().stream()
                 .filter(c -> c.getEmail().equalsIgnoreCase(normalized))
                 .findFirst();
     }

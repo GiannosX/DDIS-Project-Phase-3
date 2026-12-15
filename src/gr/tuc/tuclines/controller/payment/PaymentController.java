@@ -15,9 +15,9 @@ import gr.tuc.tuclines.model.finance.FinancialTransaction;
 import gr.tuc.tuclines.model.finance.PaymentMethod;
 import gr.tuc.tuclines.model.finance.TransactionType;
 import gr.tuc.tuclines.model.schedule.Sailing;
-import gr.tuc.tuclines.persistence.DAOFactory;
 import gr.tuc.tuclines.persistence.dao.AgencyDAO;
 import gr.tuc.tuclines.persistence.dao.BookingDAO;
+import gr.tuc.tuclines.persistence.dao.DAOFactory;
 
 /**
  * «control» Χρεώσεις και επιστροφές μέσω PaymentProvider (FR-PAY-01..04, NFR-09).
@@ -30,6 +30,23 @@ public class PaymentController {
     private final RefundPolicy refundPolicy;
     private final AgencyService agencyService;             // προαιρετικό μέχρι να μπει το declareSale (Ρόλος 2)
     private final NotificationService notificationService; // προαιρετικό μέχρι να μπει το notify (Ρόλος 5)
+
+    /** Default constructor για συμβατότητα με demos/tests (π.χ. ScheduleControllerDemo). */
+    public PaymentController() {
+        this(new PaymentProvider() {
+            @Override
+            public String charge(PaymentMethod method, double amount, String bookingCode) {
+                System.out.println("[Stub PaymentProvider] charge " + amount + " for " + bookingCode);
+                return "STUB-CHG-" + bookingCode;
+            }
+
+            @Override
+            public String refund(PaymentMethod method, double amount, String bookingCode) {
+                System.out.println("[Stub PaymentProvider] refund " + amount + " for " + bookingCode);
+                return "STUB-REF-" + bookingCode;
+            }
+        }, DAOFactory.getDAOFactory(), null, null);
+    }
 
     public PaymentController(PaymentProvider paymentProvider, DAOFactory daoFactory,
                              AgencyService agencyService, NotificationService notificationService) {
@@ -57,7 +74,7 @@ public class PaymentController {
         }
         if (booking.isExpired(now)) {
             booking.expire();
-            bookingDAO.save(booking);
+            bookingDAO.storeBooking(booking);
             return false;
         }
         if (!booking.getSailing().salesOpen(now, !booking.getVehicles().isEmpty())) {
@@ -74,7 +91,7 @@ public class PaymentController {
         booking.confirmPayment(now);
         new FinancialTransaction(TransactionType.PAYMENT, amount, now,
                 "Πληρωμή κράτησης " + booking.getCode(), providerRef, booking, null);
-        bookingDAO.save(booking);
+        bookingDAO.storeBooking(booking);
 
         // TODO (Ρόλος 2 - συμβόλαιο): if (agencyService != null) agencyService.declareSale(booking);
         // TODO (Ρόλος 5 - συμβόλαιο): if (notificationService != null) notificationService.notify(NotificationType.E_TICKET, booking, ...);
@@ -96,7 +113,7 @@ public class PaymentController {
             // TODO (Ρόλος 5): notificationService.notify(NotificationType.REFUND, booking, ...);
         }
 
-        bookingDAO.save(booking);
+        bookingDAO.storeBooking(booking);
         return refundAmount;
     }
 
@@ -117,7 +134,7 @@ public class PaymentController {
 
                 if (b.getAgency() != null) {
                     b.getAgency().credit(refundAmount);
-                    agencyDAO.save(b.getAgency());
+                    agencyDAO.storeAgency(b.getAgency());
                     transactions.add(new FinancialTransaction(TransactionType.REFUND, refundAmount, now,
                             "Αυτόματη επιστροφή ακυρωμένου δρομολογίου " + sailing.getId(),
                             "AGENCY-REF-" + b.getCode(), b, b.getAgency()));
@@ -127,10 +144,10 @@ public class PaymentController {
                             "Αυτόματη επιστροφή ακυρωμένου δρομολογίου " + sailing.getId(),
                             ref, b, null));
                 }
-                bookingDAO.save(b);
+                bookingDAO.storeBooking(b);
             } else if (b.getStatus() == BookingStatus.HELD) {
                 b.cancel();
-                bookingDAO.save(b);
+                bookingDAO.storeBooking(b);
             }
         }
         return transactions;
@@ -150,7 +167,7 @@ public class PaymentController {
         }
         new FinancialTransaction(TransactionType.PAYMENT, amount, now,
                 "Χρέωση πρακτορείου " + agency.getName(), null, booking, agency);
-        agencyDAO.save(agency);
+        agencyDAO.storeAgency(agency);
         return true;
     }
 
@@ -163,6 +180,6 @@ public class PaymentController {
         }
         agency.credit(amount);
         new FinancialTransaction(TransactionType.REFUND, amount, now, reason, null, booking, agency);
-        agencyDAO.save(agency);
+        agencyDAO.storeAgency(agency);
     }
 }

@@ -22,8 +22,8 @@ import gr.tuc.tuclines.model.finance.PromoCode;
 import gr.tuc.tuclines.model.fleet.Cabin;
 import gr.tuc.tuclines.model.schedule.Sailing;
 import gr.tuc.tuclines.model.users.Customer;
-import gr.tuc.tuclines.persistence.DAOFactory;
 import gr.tuc.tuclines.persistence.dao.BookingDAO;
+import gr.tuc.tuclines.persistence.dao.DAOFactory;
 import gr.tuc.tuclines.persistence.dao.SailingDAO;
 
 /**
@@ -54,7 +54,7 @@ public class BookingController {
         Objects.requireNonNull(date, "date");
         Objects.requireNonNull(now, "now");
 
-        return sailingDAO.findAll().stream()
+        return sailingDAO.loadSailings().stream()
                 .filter(s -> s.getRoute().getDeparturePort().getCode().equalsIgnoreCase(fromPortCode))
                 .filter(s -> s.getRoute().getArrivalPort().getCode().equalsIgnoreCase(toPortCode))
                 .filter(s -> s.getEstimatedDeparture().toLocalDate().equals(date))
@@ -104,7 +104,7 @@ public class BookingController {
         }
 
         Booking booking = builder.build();
-        bookingDAO.save(booking);
+        bookingDAO.storeBooking(booking);
         return booking;
     }
 
@@ -112,10 +112,10 @@ public class BookingController {
     public synchronized List<Booking> expireHolds(LocalDateTime now) {
         Objects.requireNonNull(now, "now");
         List<Booking> expired = new ArrayList<>();
-        for (Booking b : bookingDAO.findAll()) {
+        for (Booking b : bookingDAO.loadBookings()) {
             if (b.getStatus() == BookingStatus.HELD && b.isExpired(now)) {
                 b.expire();
-                bookingDAO.save(b);
+                bookingDAO.storeBooking(b);
                 expired.add(b);
             }
         }
@@ -123,7 +123,7 @@ public class BookingController {
     }
 
     public Optional<Booking> findBooking(String code) {
-        return bookingDAO.find(code);
+        return Optional.ofNullable(bookingDAO.loadBooking(code));
     }
 
     public FareCalculator.Breakdown getCostBreakdown(Booking booking) {
