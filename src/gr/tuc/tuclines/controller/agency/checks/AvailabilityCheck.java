@@ -14,10 +14,14 @@ import gr.tuc.tuclines.model.schedule.Sailing;
 import gr.tuc.tuclines.persistence.dao.DAOFactory;
 import gr.tuc.tuclines.persistence.dao.SailingDAO;
 
-/** Υπάρχει διαθεσιμότητα στις κατηγορίες του αιτήματος; (NFR-07, BR-03) */
+/**
+ * [Lab 7 — CoR ConcreteHandler] Υπάρχει διαθεσιμότητα στις κατηγορίες του αιτήματος; (NFR-07, BR-03)
+ * [Lab 6 — DAO] Ανακτά το δρομολόγιο μέσω {@link SailingDAO}.
+ */
 public class AvailabilityCheck extends RequestCheck {
 
     private final SailingDAO sailingDAO;
+    private String lastFailMessage = "Insufficient availability";
 
     public AvailabilityCheck() {
         this(DAOFactory.getDAOFactory().getSailingDAO());
@@ -28,19 +32,19 @@ public class AvailabilityCheck extends RequestCheck {
     }
 
     @Override
-    protected String doCheck(AgencyRequest request) {
+    protected boolean apply(AgencyRequest request) {
         if (request.getType() != Type.RESERVE) {
-            return null;
+            return true;
         }
         Sailing sailing = SailingCheck.resolveSailing(sailingDAO, request);
         if (sailing == null) {
-            return "Unknown sailing: " + request.getSailingId();
+            return fail("Unknown sailing: " + request.getSailingId());
         }
         if (request.getAccommodations().isEmpty()) {
-            return "At least one accommodation item is required";
+            return fail("At least one accommodation item is required");
         }
         if (request.getInfantsWithoutSeat() < 0) {
-            return "Invalid infantsWithoutSeat: " + request.getInfantsWithoutSeat();
+            return fail("Invalid infantsWithoutSeat: " + request.getInfantsWithoutSeat());
         }
 
         Map<SeatCategory, Integer> requestedSeats = new EnumMap<>(SeatCategory.class);
@@ -49,15 +53,15 @@ public class AvailabilityCheck extends RequestCheck {
         for (AccommodationItem item : request.getAccommodations()) {
             SeatCategory cat = item.getCategory();
             if (cat == null) {
-                return "Unknown seat category: " + item.getRawCategory();
+                return fail("Unknown seat category: " + item.getRawCategory());
             }
             if (item.getQuantity() <= 0) {
-                return "Accommodation quantity must be positive for " + cat;
+                return fail("Accommodation quantity must be positive for " + cat);
             }
             if (cat.isCabin()) {
                 int occ = item.getOccupantsPerCabin() != null ? item.getOccupantsPerCabin() : cat.beds();
                 if (occ <= 0 || occ > cat.beds()) {
-                    return "Invalid occupantsPerCabin (" + occ + ") for " + cat + " (max " + cat.beds() + ")";
+                    return fail("Invalid occupantsPerCabin (" + occ + ") for " + cat + " (max " + cat.beds() + ")");
                 }
                 seatedPassengers += item.getQuantity() * occ;
             } else {
@@ -68,8 +72,8 @@ public class AvailabilityCheck extends RequestCheck {
 
         int totalPassengers = seatedPassengers + request.getInfantsWithoutSeat();
         if (totalPassengers < 1 || totalPassengers > BusinessRules.MAX_PASSENGERS_PER_BOOKING) {
-            return "Total passengers (" + totalPassengers + ") must be between 1 and "
-                    + BusinessRules.MAX_PASSENGERS_PER_BOOKING + " (BR-03)";
+            return fail("Total passengers (" + totalPassengers + ") must be between 1 and "
+                    + BusinessRules.MAX_PASSENGERS_PER_BOOKING + " (BR-03)");
         }
 
         for (Map.Entry<SeatCategory, Integer> entry : requestedSeats.entrySet()) {
@@ -77,8 +81,8 @@ public class AvailabilityCheck extends RequestCheck {
             int needed = entry.getValue();
             int available = sailing.availableSeats(cat);
             if (available < needed) {
-                return "Insufficient availability for " + cat
-                        + ": requested " + needed + ", available " + available;
+                return fail("Insufficient availability for " + cat
+                        + ": requested " + needed + ", available " + available);
             }
         }
 
@@ -87,17 +91,17 @@ public class AvailabilityCheck extends RequestCheck {
         for (VehicleItem item : request.getVehicles()) {
             VehicleType vt = item.getCategory();
             if (vt == null) {
-                return "Unknown vehicle category: " + item.getRawCategory();
+                return fail("Unknown vehicle category: " + item.getRawCategory());
             }
             if (item.getQuantity() <= 0) {
-                return "Vehicle quantity must be positive for " + vt;
+                return fail("Vehicle quantity must be positive for " + vt);
             }
             requestedVehicles.merge(vt, item.getQuantity(), Integer::sum);
             totalVehicles += item.getQuantity();
         }
 
         if (totalVehicles > seatedPassengers) {
-            return "Vehicles (" + totalVehicles + ") exceed non-infant passengers (" + seatedPassengers + ") (BR-03)";
+            return fail("Vehicles (" + totalVehicles + ") exceed non-infant passengers (" + seatedPassengers + ") (BR-03)");
         }
 
         for (Map.Entry<VehicleType, Integer> entry : requestedVehicles.entrySet()) {
@@ -105,11 +109,21 @@ public class AvailabilityCheck extends RequestCheck {
             int needed = entry.getValue();
             int available = sailing.availableSpaces(vt);
             if (available < needed) {
-                return "Insufficient vehicle space for " + vt
-                        + ": requested " + needed + ", available " + available;
+                return fail("Insufficient vehicle space for " + vt
+                        + ": requested " + needed + ", available " + available);
             }
         }
 
-        return null;
+        return true;
+    }
+
+    @Override
+    protected String failMessage() {
+        return lastFailMessage;
+    }
+
+    private boolean fail(String message) {
+        this.lastFailMessage = message;
+        return false;
     }
 }

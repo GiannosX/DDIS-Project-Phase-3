@@ -15,12 +15,16 @@ import gr.tuc.tuclines.persistence.dao.AgencyDAO;
 import gr.tuc.tuclines.persistence.dao.DAOFactory;
 import gr.tuc.tuclines.persistence.dao.SailingDAO;
 
-/** Υπάρχει το δρομολόγιο, δεν έχει ακυρωθεί, και είναι ανοικτές οι πωλήσεις; */
+/**
+ * [Lab 7 — CoR ConcreteHandler] Υπάρχει το δρομολόγιο, δεν έχει ακυρωθεί, και είναι ανοικτές οι πωλήσεις;
+ * [Lab 6 — DAO] Ανακτά δρομολόγια και πρακτορεία μέσω {@link SailingDAO} / {@link AgencyDAO}.
+ */
 public class SailingCheck extends RequestCheck {
 
     private final SailingDAO sailingDAO;
     private final AgencyDAO agencyDAO;
     private final Supplier<LocalDateTime> clock;
+    private String lastFailMessage = "Invalid sailing";
 
     public SailingCheck() {
         this(DAOFactory.getDAOFactory().getSailingDAO(),
@@ -55,58 +59,68 @@ public class SailingCheck extends RequestCheck {
     }
 
     @Override
-    protected String doCheck(AgencyRequest request) {
+    protected boolean apply(AgencyRequest request) {
         LocalDateTime now = clock.get();
         if (request.getType() == Type.RESERVE) {
             Sailing sailing = resolveSailing(sailingDAO, request);
             if (sailing == null) {
-                return "Unknown sailing: " + request.getSailingId();
+                return fail("Unknown sailing: " + request.getSailingId());
             }
             if (sailing.getStatus() == SailingStatus.CANCELLED) {
-                return "Sailing " + sailing.getId() + " has been cancelled";
+                return fail("Sailing " + sailing.getId() + " has been cancelled");
             }
             boolean hasVehicles = !request.getVehicles().isEmpty();
             if (!sailing.salesOpen(now, hasVehicles)) {
-                return "Sales are closed for sailing " + sailing.getId()
-                        + " (status: " + sailing.getStatus() + ")";
+                return fail("Sales are closed for sailing " + sailing.getId()
+                        + " (status: " + sailing.getStatus() + ")");
             }
             LocalDateTime holdLimit = sailing.getEstimatedDeparture()
                     .minusHours(BusinessRules.AGENCY_HOLD_HOURS_BEFORE_DEPARTURE);
             if (!holdLimit.isAfter(now)) {
-                return "Agency holds are not allowed within "
+                return fail("Agency holds are not allowed within "
                         + BusinessRules.AGENCY_HOLD_HOURS_BEFORE_DEPARTURE
-                        + " hours of departure (BR-06)";
+                        + " hours of departure (BR-06)");
             }
             Agency agency = agencyDAO.loadAgency(request.getAgencyCode());
             if (agency != null && agency.findBooking(request.getAgencyRef()) != null) {
-                return "Duplicate agencyRef: " + request.getAgencyRef();
+                return fail("Duplicate agencyRef: " + request.getAgencyRef());
             }
-            return null;
+            return true;
         }
 
         if (request.getType() == Type.ISSUE) {
             Agency agency = agencyDAO.loadAgency(request.getAgencyCode());
             Booking booking = agency == null ? null : agency.findBooking(request.getAgencyRef());
             if (booking == null) {
-                return "No reservation found for agencyRef: " + request.getAgencyRef();
+                return fail("No reservation found for agencyRef: " + request.getAgencyRef());
             }
             if (booking.getStatus() != BookingStatus.HELD) {
-                return "Booking " + booking.getCode() + " is not HELD (status: " + booking.getStatus() + ")";
+                return fail("Booking " + booking.getCode() + " is not HELD (status: " + booking.getStatus() + ")");
             }
             if (booking.isExpired(now)) {
-                return "Hold expired for agencyRef: " + request.getAgencyRef();
+                return fail("Hold expired for agencyRef: " + request.getAgencyRef());
             }
             Sailing sailing = booking.getSailing();
             if (sailing.getStatus() == SailingStatus.CANCELLED) {
-                return "Sailing " + sailing.getId() + " has been cancelled";
+                return fail("Sailing " + sailing.getId() + " has been cancelled");
             }
             boolean hasVehicles = !request.getIssueVehicles().isEmpty();
             if (!sailing.salesOpen(now, hasVehicles)) {
-                return "Sales are closed for sailing " + sailing.getId();
+                return fail("Sales are closed for sailing " + sailing.getId());
             }
-            return null;
+            return true;
         }
 
-        return null;
+        return true;
+    }
+
+    @Override
+    protected String failMessage() {
+        return lastFailMessage;
+    }
+
+    private boolean fail(String message) {
+        this.lastFailMessage = message;
+        return false;
     }
 }

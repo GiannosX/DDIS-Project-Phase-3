@@ -65,6 +65,12 @@ public class AgencyRequestProcessor {
     private final SailingDAO sailingDAO;
     private final BookingDAO bookingDAO;
 
+    /** [Lab 7 — Chain of Responsibility] Ο 1ος κρίκος της αλυσίδας ελέγχων (αντίστοιχο του TransferRail.checks). */
+    private final RequestCheck checks;
+
+    /** Τρέχων χρόνος προσομοίωσης για τον έλεγχο {@link SailingCheck}. */
+    private LocalDateTime currentStepTime = LocalDateTime.now();
+
     /** Προαιρετικό override πολιτικής προτεραιότητας· null = διαβάζει από OperatingPolicy (FR-ADM-04). */
     private PriorityPolicy overridePriorityPolicy;
 
@@ -97,6 +103,16 @@ public class AgencyRequestProcessor {
         this.agencyDAO = Objects.requireNonNull(agencyDAO, "agencyDAO");
         this.sailingDAO = Objects.requireNonNull(sailingDAO, "sailingDAO");
         this.bookingDAO = Objects.requireNonNull(bookingDAO, "bookingDAO");
+
+        // [Lab 7 — Βήμα 5α] Η αλυσίδα ελέγχων στήνεται μία φορά στον constructor
+        RequestCheck agencyCheck = new AgencyCheck(this.agencyDAO);
+        RequestCheck sailingCheck = new SailingCheck(this.sailingDAO, this.agencyDAO, () -> this.currentStepTime);
+        RequestCheck availabilityCheck = new AvailabilityCheck(this.sailingDAO);
+        RequestCheck creditCheck = new CreditCheck(this.agencyDAO, this::validateAndEstimateIssueNetAmount);
+        agencyCheck.setNext(sailingCheck);
+        sailingCheck.setNext(availabilityCheck);
+        availabilityCheck.setNext(creditCheck);
+        this.checks = agencyCheck;
     }
 
     // ------------------------------------------------------------------
@@ -240,13 +256,11 @@ public class AgencyRequestProcessor {
     // ------------------------------------------------------------------
 
     AgencyResult processSingle(AgencyRequest request, LocalDateTime now) {
+        this.currentStepTime = now;
         try {
-            if (request.getParseError() != null) {
-                return AgencyResult.rejected(request.getRequestId(), request.getParseError(), now);
-            }
-            if (request.getType() == null) {
-                return AgencyResult.rejected(request.getRequestId(), "Missing request type", now);
-            }
+            // [Lab 7 — Βήμα 5β] Όλοι οι έλεγχοι μέσω του 1ου κρίκου της αλυσίδας
+            checks.handle(request);
+
             switch (request.getType()) {
                 case RESERVE:    return handleReserve(request, now);
                 case ISSUE:      return handleIssue(request, now);
@@ -255,6 +269,8 @@ public class AgencyRequestProcessor {
                 default:         return AgencyResult.rejected(request.getRequestId(),
                         "Unsupported request type: " + request.getType(), now);
             }
+        } catch (IllegalStateException e) {
+            return AgencyResult.rejected(request.getRequestId(), e.getMessage(), now);
         } catch (Exception e) {
             String msg = e.getMessage() != null && !e.getMessage().isBlank()
                     ? e.getMessage()
@@ -266,15 +282,6 @@ public class AgencyRequestProcessor {
     // ---- RESERVE (FR-AGN-02) ----
 
     private AgencyResult handleReserve(AgencyRequest request, LocalDateTime now) {
-        RequestCheck chain = new AgencyCheck(agencyDAO);
-        chain.linkWith(new SailingCheck(sailingDAO, agencyDAO, () -> now))
-             .linkWith(new AvailabilityCheck(sailingDAO));
-
-        String error = chain.check(request);
-        if (error != null) {
-            return AgencyResult.rejected(request.getRequestId(), error, now);
-        }
-
         Agency agency = agencyDAO.loadAgency(request.getAgencyCode());
         Sailing sailing = SailingCheck.resolveSailing(sailingDAO, request);
 
@@ -297,15 +304,6 @@ public class AgencyRequestProcessor {
     // ---- ISSUE (FR-AGN-03) ----
 
     private AgencyResult handleIssue(AgencyRequest request, LocalDateTime now) {
-        RequestCheck chain = new AgencyCheck(agencyDAO);
-        chain.linkWith(new SailingCheck(sailingDAO, agencyDAO, () -> now))
-             .linkWith(new CreditCheck(agencyDAO, this::validateAndEstimateIssueNetAmount));
-
-        String error = chain.check(request);
-        if (error != null) {
-            return AgencyResult.rejected(request.getRequestId(), error, now);
-        }
-
         Agency agency = agencyDAO.loadAgency(request.getAgencyCode());
         Booking booking = agency.findBooking(request.getAgencyRef());
         Sailing sailing = booking.getSailing();
@@ -528,12 +526,6 @@ public class AgencyRequestProcessor {
     // ---- CANCEL (FR-AGN-04) ----
 
     private AgencyResult handleCancel(AgencyRequest request, LocalDateTime now) {
-        RequestCheck chain = new AgencyCheck(agencyDAO);
-        String error = chain.check(request);
-        if (error != null) {
-            return AgencyResult.rejected(request.getRequestId(), error, now);
-        }
-
         Agency agency = agencyDAO.loadAgency(request.getAgencyCode());
         Booking booking = agency.findBooking(request.getAgencyRef());
         if (booking == null) {
@@ -682,12 +674,6 @@ public class AgencyRequestProcessor {
     // ---- SETTLEMENT (FR-AGN-05) ----
 
     private AgencyResult handleSettlement(AgencyRequest request, LocalDateTime now) {
-        RequestCheck chain = new AgencyCheck(agencyDAO);
-        String error = chain.check(request);
-        if (error != null) {
-            return AgencyResult.rejected(request.getRequestId(), error, now);
-        }
-
         Double amount = request.getAmount();
         if (amount == null || amount <= 0) {
             return AgencyResult.rejected(request.getRequestId(), "Settlement amount must be positive", now);

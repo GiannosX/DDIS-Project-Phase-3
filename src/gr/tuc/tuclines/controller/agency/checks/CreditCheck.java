@@ -10,11 +10,15 @@ import gr.tuc.tuclines.model.policy.BusinessRules;
 import gr.tuc.tuclines.persistence.dao.AgencyDAO;
 import gr.tuc.tuclines.persistence.dao.DAOFactory;
 
-/** Επαρκεί το πιστωτικό όριο για το καθαρό ποσό; (FR-AGN-03, BR-06) */
+/**
+ * [Lab 7 — CoR ConcreteHandler] Επαρκεί το πιστωτικό όριο για το καθαρό ποσό; (FR-AGN-03, BR-06)
+ * [Lab 6 — DAO] Ανακτά το πρακτορείο μέσω {@link AgencyDAO}.
+ */
 public class CreditCheck extends RequestCheck {
 
     private final AgencyDAO agencyDAO;
     private final Function<AgencyRequest, Double> netAmountEstimator;
+    private String lastFailMessage = "Insufficient credit limit";
 
     public CreditCheck() {
         this(DAOFactory.getDAOFactory().getAgencyDAO(), null);
@@ -26,25 +30,25 @@ public class CreditCheck extends RequestCheck {
     }
 
     @Override
-    protected String doCheck(AgencyRequest request) {
+    protected boolean apply(AgencyRequest request) {
         if (request.getType() != Type.ISSUE) {
-            return null;
+            return true;
         }
         Agency agency = agencyDAO.loadAgency(request.getAgencyCode());
         if (agency == null) {
-            return "Unknown agency: " + request.getAgencyCode();
+            return fail("Unknown agency: " + request.getAgencyCode());
         }
         Double netAmount;
         if (netAmountEstimator != null) {
             try {
                 netAmount = netAmountEstimator.apply(request);
             } catch (IllegalArgumentException | IllegalStateException e) {
-                return e.getMessage();
+                return fail(e.getMessage());
             }
         } else {
             Booking booking = agency.findBooking(request.getAgencyRef());
             if (booking == null) {
-                return "No reservation found for agencyRef: " + request.getAgencyRef();
+                return fail("No reservation found for agencyRef: " + request.getAgencyRef());
             }
             double total = booking.calculateTotal();
             double fareAfterDiscounts = BusinessRules.round2(total - booking.totalFees());
@@ -53,12 +57,22 @@ public class CreditCheck extends RequestCheck {
         }
 
         if (netAmount == null || netAmount < 0) {
-            return "Could not compute net amount for ISSUE";
+            return fail("Could not compute net amount for ISSUE");
         }
         if (netAmount > agency.availableCredit()) {
-            return "Insufficient credit limit: required " + netAmount
-                    + " EUR, available " + agency.availableCredit() + " EUR (FR-AGN-03)";
+            return fail("Insufficient credit limit: required " + netAmount
+                    + " EUR, available " + agency.availableCredit() + " EUR (FR-AGN-03)");
         }
-        return null;
+        return true;
+    }
+
+    @Override
+    protected String failMessage() {
+        return lastFailMessage;
+    }
+
+    private boolean fail(String message) {
+        this.lastFailMessage = message;
+        return false;
     }
 }
