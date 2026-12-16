@@ -13,7 +13,7 @@ import gr.tuc.tuclines.model.fleet.Ship;
 /**
  * «entity» SailingTemplate: a sailing template (PROGRAMMA.DAT, FR-ADM-01).
  *
- * [Lab 8 — Prototype] ConcretePrototype: like {@code vm.consumable.Consumable}, the class
+ * [Lab 9 — Prototype] ConcretePrototype: like {@code vm.consumable.Consumable}, the class
  * implements Cloneable and has a public clone(). ScheduleController copies an existing
  * template and changes only what differs.
  */
@@ -42,7 +42,7 @@ public class SailingTemplate implements Cloneable {
     }
 
     /**
-     * [Lab 8 — Prototype] Returns a copy of this template. Same code as Consumable.clone().
+     * [Lab 9 — Prototype] Returns a copy of this template. Same code as Consumable.clone().
      * A shallow copy is enough here: the copy must use the same Route and Ship objects
      * (they are shared, not owned), and the other fields are immutable values.
      * The lab needs a deep copy only in ProcessedIngredient, which owns a list.
@@ -87,7 +87,7 @@ public class SailingTemplate implements Cloneable {
     public LocalDate getValidFrom() { return validFrom; }
     public LocalDate getValidTo() { return validTo; }
 
-    /** ADDITION (Lab 8 — Prototype): a copy made with clone() gets its own code. */
+    /** ADDITION (Lab 9 — Prototype): a copy made with clone() gets its own code. */
     public final void setCode(String code) {
         if (code == null || code.isBlank()) {
             throw new IllegalArgumentException("Template code is required");

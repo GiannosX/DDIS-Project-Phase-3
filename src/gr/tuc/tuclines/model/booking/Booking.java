@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import gr.tuc.tuclines.model.agency.Agency;
 import gr.tuc.tuclines.model.finance.FinancialTransaction;
@@ -134,6 +135,41 @@ public class Booking {
         vehicles.add(vehicle);
     }
 
+    /**
+     * Removes the passengers and vehicles of a Held booking. Used when building or issuing it
+     * fails half-way, so that the booking goes back to how it was before (an agency RESERVE
+     * keeps its quantities).
+     */
+    public void clearContents() {
+        requireStatus(BookingStatus.HELD, "clearContents");
+        for (Vehicle v : vehicles) {
+            v.detach();
+        }
+        for (Passenger p : passengers) {
+            p.detach();
+        }
+        vehicles.clear();
+        passengers.clear();
+        totalAmount = 0.0;
+    }
+
+    /**
+     * Throws away a Held booking that was never completed (e.g. its builder failed): it releases
+     * its contents and leaves the sailing, the customer and the agency, so it holds no seats.
+     */
+    public void discard() {
+        requireStatus(BookingStatus.HELD, "discard");
+        clearContents();
+        sailing.removeBooking(this);
+        if (customer != null) {
+            customer.removeBooking(this);
+        }
+        if (agency != null) {
+            agency.removeBooking(this);
+        }
+        status = BookingStatus.EXPIRED;
+    }
+
     /** Agency RESERVE: holds a quantity per category, without passengers. */
     public void reserve(SeatCategory category, int quantity) {
         requireStatus(BookingStatus.HELD, "reserve");
@@ -181,7 +217,27 @@ public class Booking {
     }
 
     /**
-     * The amount refunded if it is cancelled now (BR-04, BR-05, FR-PAY-03, FR-PAY-04):
+     * The amount still paid for: the tickets that are not cancelled. It is smaller than the
+     * total after an agency partial CANCEL. Before the payment it is the total.
+     */
+    public double activeAmount() {
+        if (tickets.isEmpty()) {
+            return totalAmount;
+        }
+        return BusinessRules.round2(activeTickets().mapToDouble(Ticket::finalPrice).sum());
+    }
+
+    /** The fees of the tickets that are not cancelled (before the payment: all the fees). */
+    public double activeFees() {
+        if (tickets.isEmpty()) {
+            return totalFees();
+        }
+        return BusinessRules.round2(activeTickets().mapToDouble(Ticket::getFee).sum());
+    }
+
+    /**
+     * The amount refunded if it is cancelled now (BR-04, BR-05, FR-PAY-03, FR-PAY-04).
+     * Only the tickets that are not cancelled yet count, so a ticket is never refunded twice:
      * <ul>
      *   <li>sailing cancelled by the company or delay &gt;= freeCancelDelayLimit: 100% + fee</li>
      *   <li>more than 7 days before: 90% of the fare</li>
@@ -195,9 +251,9 @@ public class Booking {
         }
         if (sailing.getStatus() == SailingStatus.CANCELLED
                 || sailing.delayMinutes() >= OperatingPolicy.getInstance().getFreeCancelDelayLimit()) {
-            return totalAmount;
+            return activeAmount();
         }
-        double fareOnly = totalAmount - totalFees();
+        double fareOnly = activeAmount() - activeFees();
         Duration untilDeparture = Duration.between(now, sailing.getEstimatedDeparture());
         double rate;
         if (untilDeparture.compareTo(Duration.ofDays(7)) > 0) {
@@ -224,11 +280,12 @@ public class Booking {
             throw new IllegalStateException("The booking needs at least one passenger (BR-03)");
         }
         calculateTotal();
+        // [Lab 5 — Factory] the TicketFactory decides which Ticket subclass each passenger and vehicle gets
         for (int i = 0; i < passengers.size(); i++) {
-            tickets.add(Ticket.forPassenger(code + "-P" + (i + 1), passengers.get(i)));
+            tickets.add(TicketFactory.createTicket(code + "-P" + (i + 1), passengers.get(i)));
         }
         for (int i = 0; i < vehicles.size(); i++) {
-            tickets.add(Ticket.forVehicle(code + "-V" + (i + 1), vehicles.get(i)));
+            tickets.add(TicketFactory.createTicket(code + "-V" + (i + 1), vehicles.get(i)));
         }
         status = BookingStatus.PAID;
     }
@@ -275,13 +332,18 @@ public class Booking {
         return status == BookingStatus.HELD || status == BookingStatus.PAID;
     }
 
-    /** Units of the category: seats, or cabins for CABIN_2/CABIN_4 (one cabin = one unit). */
+    /**
+     * Units of the category: seats, or cabins for CABIN_2/CABIN_4 (one cabin = one unit).
+     * In a Paid booking only the passengers whose ticket is not cancelled count, and the
+     * quantities of the agency RESERVE no longer count: the ISSUE turned them into tickets.
+     */
     public int unitsOf(SeatCategory category) {
+        List<Passenger> counted = status == BookingStatus.PAID ? getActivePassengers() : passengers;
         int fromPassengers;
         if (category.isCabin()) {
             Set<Cabin> cabins = new HashSet<>();
             int unassigned = 0;
-            for (Passenger p : passengers) {
+            for (Passenger p : counted) {
                 if (p.getSeatCategory() == category && p.occupiesSeat()) {
                     if (p.getCabin() != null) {
                         cabins.add(p.getCabin());
@@ -292,16 +354,59 @@ public class Booking {
             }
             fromPassengers = cabins.size() + unassigned;
         } else {
-            fromPassengers = (int) passengers.stream()
+            fromPassengers = (int) counted.stream()
                     .filter(p -> p.getSeatCategory() == category && p.occupiesSeat())
                     .count();
+        }
+        if (status == BookingStatus.PAID) {
+            return fromPassengers;
         }
         return Math.max(fromPassengers, reservedSeats.getOrDefault(category, 0));
     }
 
     public int unitsOf(VehicleType type) {
-        int fromVehicles = (int) vehicles.stream().filter(v -> v.getType() == type).count();
+        List<Vehicle> counted = status == BookingStatus.PAID ? getActiveVehicles() : vehicles;
+        int fromVehicles = (int) counted.stream().filter(v -> v.getType() == type).count();
+        if (status == BookingStatus.PAID) {
+            return fromVehicles;
+        }
         return Math.max(fromVehicles, reservedVehicles.getOrDefault(type, 0));
+    }
+
+    /** The passengers whose ticket is not cancelled (all of them before the payment). */
+    public List<Passenger> getActivePassengers() {
+        List<Passenger> active = new ArrayList<>();
+        for (Passenger p : passengers) {
+            if (!hasCancelledTicket(p, null)) {
+                active.add(p);
+            }
+        }
+        return Collections.unmodifiableList(active);
+    }
+
+    /** The vehicles whose ticket is not cancelled (all of them before the payment). */
+    public List<Vehicle> getActiveVehicles() {
+        List<Vehicle> active = new ArrayList<>();
+        for (Vehicle v : vehicles) {
+            if (!hasCancelledTicket(null, v)) {
+                active.add(v);
+            }
+        }
+        return Collections.unmodifiableList(active);
+    }
+
+    private boolean hasCancelledTicket(Passenger passenger, Vehicle vehicle) {
+        for (Ticket t : tickets) {
+            boolean mine = passenger != null ? t.getPassenger() == passenger : t.getVehicle() == vehicle;
+            if (mine) {
+                return t.getStatus() == TicketStatus.CANCELLED;
+            }
+        }
+        return false;
+    }
+
+    private Stream<Ticket> activeTickets() {
+        return tickets.stream().filter(t -> t.getStatus() != TicketStatus.CANCELLED);
     }
 
     public void addTransaction(FinancialTransaction transaction) {

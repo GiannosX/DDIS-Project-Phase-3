@@ -87,9 +87,9 @@ public class Sailing {
     }
 
     /**
-     * New departure time. From Delayed ("sailing ban lifted [delay < 3 hours]")
-     * it returns to the state before the delay (H). From PreDeparture it is the
-     * time change by the administrator (FR-ADM-07).
+     * New departure time when the sailing ban is lifted: from Delayed ("sailing ban lifted
+     * [delay < 3 hours]") it returns to the state before the delay (H). Only the weather
+     * policy calls it; the administrator uses {@link #reschedule(LocalDateTime)}.
      */
     public void changeTime(LocalDateTime newDeparture) {
         Objects.requireNonNull(newDeparture, "newDeparture");
@@ -99,6 +99,16 @@ public class Sailing {
             status = statusBeforeDelay;
             statusBeforeDelay = null;
         }
+    }
+
+    /**
+     * Time change by the administrator (FR-ADM-07). The state does not change: a Delayed
+     * sailing stays Delayed, because only the end of the ban lifts it.
+     */
+    public void reschedule(LocalDateTime newDeparture) {
+        Objects.requireNonNull(newDeparture, "newDeparture");
+        require(isPreDeparture() || status == SailingStatus.DELAYED, "reschedule");
+        estimatedDeparture = newDeparture;
     }
 
     /**
@@ -187,6 +197,11 @@ public class Sailing {
         if (!bookings.contains(booking)) {
             bookings.add(booking);
         }
+    }
+
+    /** Called by {@link Booking#discard()}. */
+    public void removeBooking(Booking booking) {
+        bookings.remove(booking);
     }
 
     public void addNotification(Notification notification) {

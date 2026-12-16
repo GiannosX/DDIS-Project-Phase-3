@@ -11,10 +11,10 @@ import gr.tuc.tuclines.persistence.dao.AgencyDAO;
 import gr.tuc.tuclines.persistence.dao.DAOFactory;
 
 /**
- * [Lab 7 — CoR ConcreteHandler] Επαρκεί το πιστωτικό όριο για το καθαρό ποσό; (FR-AGN-03, BR-06)
+ * [Lab 8 — CoR ConcreteHandler] Επαρκεί το πιστωτικό όριο για το καθαρό ποσό; (FR-AGN-03, BR-06)
  * [Lab 6 — DAO] Ανακτά το πρακτορείο μέσω {@link AgencyDAO}.
  */
-public class CreditCheck extends RequestCheck {
+public class CreditCheck extends BaseCheck {
 
     private final AgencyDAO agencyDAO;
     private final Function<AgencyRequest, Double> netAmountEstimator;

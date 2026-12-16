@@ -66,6 +66,7 @@ public class BookingController {
     /**
      * Δημιουργία κράτησης πελάτη με προσωρινή δέσμευση 15' (FR-BK-05..08).
      * synchronized: αποτρέπει διπλοκρατήσεις της ίδιας θέσης (NFR-07).
+     * [Lab 9 — Builder] Director: ξέρει ποια κράτηση θέλουμε και τη ζητάει από τον {@link CustomerBookingBuilder}.
      */
     public synchronized Booking createBooking(Sailing sailing, Customer customer, SalesChannel channel,
                                               List<Passenger> passengers, Map<Passenger, Cabin> cabinAssignments,
@@ -86,10 +87,11 @@ public class BookingController {
             checkVehicleAvailability(sailing, vehicles);
         }
 
-        // 3. Σύνθεση μέσω BookingBuilder (ελέγχει BR-03: 1-9 επιβάτες, οδηγός οχήματος)
-        BookingBuilder builder = new BookingBuilder()
-                .forSailing(sailing)
+        // 3. Σύνθεση μέσω Builder (ελέγχει BR-03: 1-9 επιβάτες, οδηγός οχήματος).
+        //    Αν απορριφθεί κάποιο μέρος, η κράτηση απορρίπτεται ολόκληρη και δεν κρατά θέσεις.
+        BookingBuilder builder = new CustomerBookingBuilder()
                 .forCustomer(customer, channel)
+                .forSailing(sailing)
                 .withPromoCode(promoCode)
                 .createdAt(timestamp);
 

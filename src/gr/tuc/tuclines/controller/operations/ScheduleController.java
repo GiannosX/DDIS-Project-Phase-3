@@ -4,10 +4,13 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import gr.tuc.tuclines.controller.notification.NotificationService;
 import gr.tuc.tuclines.controller.payment.PaymentController;
+import gr.tuc.tuclines.controller.simulation.SimulationClock;
 import gr.tuc.tuclines.model.booking.Booking;
 import gr.tuc.tuclines.model.fleet.Ship;
 import gr.tuc.tuclines.model.notification.NotificationType;
@@ -31,6 +34,12 @@ import gr.tuc.tuclines.persistence.dao.ShipDAO;
  * Every method returns false (or an empty list) and prints the reason when the
  * change is not allowed. The state changes of a sailing go only through the
  * methods of Sailing (state machine of the Phase II report).
+ * <p>
+ * [Lab 10 — Command] Invoker, like {@code SwingCalculator}: the changes of ship, capacity,
+ * fare and departure time are {@link AdminCommand}s. The controller executes them and keeps
+ * them in its history, so the GUI can show them and undo them ({@link #undoLast()},
+ * {@link #undoAfter(int)}). The cancellation is not a command: a cancelled sailing cannot
+ * come back (state machine) and the refunds are final.
  */
 public class ScheduleController {
 
@@ -44,6 +53,9 @@ public class ScheduleController {
     // classes of role 5 and role 4, given by whoever creates this controller (App)
     private NotificationService notificationService;
     private PaymentController paymentController;
+
+    // [Lab 10 — Command] like the JComboBox of SwingCalculator: the executed commands, oldest first
+    private final List<AdminCommand> history = new ArrayList<AdminCommand>();
 
     public ScheduleController(NotificationService notificationService, PaymentController paymentController) {
         daoFactory = DAOFactory.getDAOFactory();
@@ -60,7 +72,7 @@ public class ScheduleController {
     // ------------------------------------------------------------------
 
     /**
-     * [Lab 8 — Prototype] Client: copies the template {@code prototypeCode} with clone(),
+     * [Lab 9 — Prototype] Client: copies the template {@code prototypeCode} with clone(),
      * changes only what differs (code, departure time, period), stores the new template
      * and creates all its sailings in [from, to].
      *
@@ -108,12 +120,9 @@ public class ScheduleController {
             System.out.println("Could not find sailing " + sailingId + " or ship " + shipCode + ".");
             return false;
         }
-        if (!sailing.changeShip(ship)) {
-            System.out.println("Ship of " + sailingId + " not changed: the bookings do not fit in "
-                    + shipCode + " or the sailing has left.");
+        if (!run(new ChangeShipCommand(sailing, ship))) {
             return false;
         }
-        sailingDAO.storeSailing(sailing);
         System.out.println("Sailing " + sailingId + " now uses ship " + shipCode + ".");
         return true;
     }
@@ -134,26 +143,10 @@ public class ScheduleController {
             System.out.println("Could not find ship " + shipCode + ".");
             return false;
         }
-        int oldDeck = ship.getDeckSeats();
-        int oldNumbered = ship.getNumberedSeats();
-        int oldCar = ship.getCarSpaces();
-        int oldMoto = ship.getMotorcycleSpaces();
-        int oldTruck = ship.getTruckSpaces();
-        try {
-            ship.setCapacity(deckSeats, numberedSeats, carSpaces, motorcycleSpaces, truckSpaces);
-        } catch (IllegalArgumentException e) {
-            System.out.println("Capacity of " + shipCode + " not changed: capacities cannot be negative.");
+        if (!run(new SetCapacityCommand(ship,
+                new int[] {deckSeats, numberedSeats, carSpaces, motorcycleSpaces, truckSpaces}))) {
             return false;
         }
-        for (Sailing sailing : sailingDAO.loadSailings()) {
-            if (sailing.getShip() == ship && !ship.fitsBookings(sailing)) {
-                ship.setCapacity(oldDeck, oldNumbered, oldCar, oldMoto, oldTruck);
-                System.out.println("Capacity of " + shipCode + " not changed: the bookings of "
-                        + sailing.getId() + " do not fit.");
-                return false;
-            }
-        }
-        shipDAO.storeShip(ship);
         System.out.println("Capacity of " + shipCode + " changed.");
         return true;
     }
@@ -187,13 +180,9 @@ public class ScheduleController {
             System.out.println("Could not find route " + routeCode + ".");
             return false;
         }
-        try {
-            route.setFare(new Fare(category, season, price));
-        } catch (IllegalArgumentException e) {
-            System.out.println("Fare not changed: the price cannot be negative.");
+        if (!run(new SetFareCommand(route, category, season, price))) {
             return false;
         }
-        routeDAO.storeRoute(route);
         System.out.println("Fare " + routeCode + " " + category + " " + season + " = " + price + ".");
         return true;
     }
@@ -202,23 +191,19 @@ public class ScheduleController {
     // FR-ADM-07: departure time change
     // ------------------------------------------------------------------
 
-    /** Changes the departure time of one sailing and notifies customers and agencies. */
+    /**
+     * Changes the departure time of one sailing and notifies customers and agencies.
+     * A Delayed sailing stays Delayed: only the end of the ban lifts it (WeatherPolicyEngine).
+     */
     public boolean changeDepartureTime(String sailingId, LocalDateTime newDeparture) {
         Sailing sailing = sailingDAO.loadSailing(sailingId);
         if (sailing == null) {
             System.out.println("Could not find sailing " + sailingId + ".");
             return false;
         }
-        try {
-            sailing.changeTime(newDeparture);
-        } catch (IllegalStateException e) {
-            System.out.println("Time of " + sailingId + " not changed: the sailing is " + sailing.getStatus() + ".");
+        if (!run(new ChangeTimeCommand(sailing, newDeparture))) {
             return false;
         }
-        sailingDAO.storeSailing(sailing);
-        String text = "Sailing " + sailingId + " (" + sailing.getRoute().code() + ") will depart at "
-                + newDeparture + ".";
-        sendNotifications(NotificationType.TIME_CHANGE, sailing, activeBookings(sailing), text);
         System.out.println("Sailing " + sailingId + " now departs at " + newDeparture + ".");
         return true;
     }
@@ -243,12 +228,240 @@ public class ScheduleController {
             return false;
         }
         sailingDAO.storeSailing(sailing);
-        paymentController.refundAll(sailing);
+        // the refunds get the simulated time, so they count on the right day of the reports
+        paymentController.refundAll(sailing, SimulationClock.getInstance().now());
         String text = "Sailing " + sailingId + " (" + sailing.getRoute().code() + ") on "
                 + sailing.getScheduledDeparture() + " is cancelled. You get a full refund.";
         sendNotifications(NotificationType.CANCELLATION, sailing, bookings, text);
         System.out.println("Sailing " + sailingId + " cancelled.");
         return true;
+    }
+
+    // ------------------------------------------------------------------
+    // [Lab 10 — Command] Invoker: history and undo
+    // ------------------------------------------------------------------
+
+    /** The executed commands, oldest first (for the GUI, like the list of SwingCalculator). */
+    public List<AdminCommand> getHistory() {
+        return Collections.unmodifiableList(history);
+    }
+
+    /** Undoes the last command. @return false if there is none or it can no longer be undone. */
+    public boolean undoLast() {
+        return undoAfter(history.size() - 2);
+    }
+
+    /**
+     * Like {@code undoOperationsAfterIndex}: undoes and removes all the commands after position
+     * {@code index}, from the last one back. -1 undoes all of them. It stops at the first command
+     * that can no longer be undone (e.g. the bookings no longer fit in the old ship).
+     */
+    public boolean undoAfter(int index) {
+        if (index < -1 || index >= history.size() - 1) {
+            System.out.println("Nothing to undo.");
+            return false;
+        }
+        for (int i = history.size() - 1; i > index; i--) {
+            AdminCommand command = history.get(i);
+            try {
+                command.undo();
+            } catch (IllegalStateException | IllegalArgumentException e) {
+                System.out.println("Could not undo " + command + ": " + e.getMessage());
+                return false;
+            }
+            history.remove(i);
+            System.out.println("Undone: " + command);
+        }
+        return true;
+    }
+
+    /** Executes a command and keeps it in the history; prints the reason if it is not allowed. */
+    private boolean run(AdminCommand command) {
+        try {
+            command.execute();
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            System.out.println(e.getMessage());
+            return false;
+        }
+        history.add(command);
+        return true;
+    }
+
+    /** FR-ADM-02. Receiver: the Sailing. */
+    private final class ChangeShipCommand implements AdminCommand {
+        private final Sailing sailing;
+        private final Ship ship;
+        private Ship previousShip;
+
+        ChangeShipCommand(Sailing sailing, Ship ship) {
+            this.sailing = sailing;
+            this.ship = ship;
+        }
+
+        @Override
+        public void execute() {
+            previousShip = sailing.getShip();
+            change(ship);
+        }
+
+        @Override
+        public void undo() {
+            change(previousShip);
+        }
+
+        private void change(Ship to) {
+            if (!sailing.changeShip(to)) {
+                throw new IllegalStateException("Ship of " + sailing.getId() + " not changed: the bookings do not fit in "
+                        + to.getCode() + " or the sailing has left.");
+            }
+            sailingDAO.storeSailing(sailing);
+        }
+
+        @Override
+        public String toString() {
+            return "--> ship of " + sailing.getId() + " = " + ship.getCode();
+        }
+    }
+
+    /** FR-ADM-05. Receiver: the Ship. The bookings of its sailings must still fit (as in FR-ADM-02). */
+    private final class SetCapacityCommand implements AdminCommand {
+        private final Ship ship;
+        private final int[] capacity;
+        private int[] previousCapacity;
+
+        SetCapacityCommand(Ship ship, int[] capacity) {
+            this.ship = ship;
+            this.capacity = capacity.clone();
+        }
+
+        @Override
+        public void execute() {
+            previousCapacity = capacityOf(ship);
+            change(capacity, previousCapacity);
+        }
+
+        @Override
+        public void undo() {
+            change(previousCapacity, capacity);
+        }
+
+        /** Sets {@code to}; if the bookings of a sailing do not fit, puts back {@code back}. */
+        private void change(int[] to, int[] back) {
+            try {
+                ship.setCapacity(to[0], to[1], to[2], to[3], to[4]);
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("Capacity of " + ship.getCode()
+                        + " not changed: capacities cannot be negative.");
+            }
+            for (Sailing sailing : sailingDAO.loadSailings()) {
+                if (sailing.getShip() == ship && !ship.fitsBookings(sailing)) {
+                    ship.setCapacity(back[0], back[1], back[2], back[3], back[4]);
+                    throw new IllegalStateException("Capacity of " + ship.getCode() + " not changed: the bookings of "
+                            + sailing.getId() + " do not fit.");
+                }
+            }
+            shipDAO.storeShip(ship);
+        }
+
+        @Override
+        public String toString() {
+            return "--> capacity of " + ship.getCode() + " = " + Arrays.toString(capacity);
+        }
+    }
+
+    private static int[] capacityOf(Ship ship) {
+        return new int[] {ship.getDeckSeats(), ship.getNumberedSeats(), ship.getCarSpaces(),
+                ship.getMotorcycleSpaces(), ship.getTruckSpaces()};
+    }
+
+    /** FR-ADM-06. Receiver: the Route. */
+    private final class SetFareCommand implements AdminCommand {
+        private final Route route;
+        private final FareCategory category;
+        private final Season season;
+        private final double price;
+        private Fare previousFare;   // null if the route had no fare for the category and season
+
+        SetFareCommand(Route route, FareCategory category, Season season, double price) {
+            this.route = route;
+            this.category = category;
+            this.season = season;
+            this.price = price;
+        }
+
+        @Override
+        public void execute() {
+            Fare fare;
+            try {
+                fare = new Fare(category, season, price);
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("Fare not changed: the price cannot be negative.");
+            }
+            previousFare = null;
+            for (Fare f : route.getFares()) {
+                if (f.appliesTo(category, season)) {
+                    previousFare = f;
+                }
+            }
+            route.setFare(fare);
+            routeDAO.storeRoute(route);
+        }
+
+        @Override
+        public void undo() {
+            if (previousFare != null) {
+                route.setFare(previousFare);
+            } else {
+                route.removeFare(category, season);
+            }
+            routeDAO.storeRoute(route);
+        }
+
+        @Override
+        public String toString() {
+            return "--> fare " + route.code() + " " + category + " " + season + " = " + price;
+        }
+    }
+
+    /** FR-ADM-07. Receiver: the Sailing. Customers and agencies are notified of the new time, also on undo. */
+    private final class ChangeTimeCommand implements AdminCommand {
+        private final Sailing sailing;
+        private final LocalDateTime newDeparture;
+        private LocalDateTime previousDeparture;
+
+        ChangeTimeCommand(Sailing sailing, LocalDateTime newDeparture) {
+            this.sailing = sailing;
+            this.newDeparture = newDeparture;
+        }
+
+        @Override
+        public void execute() {
+            previousDeparture = sailing.getEstimatedDeparture();
+            change(newDeparture);
+        }
+
+        @Override
+        public void undo() {
+            change(previousDeparture);
+        }
+
+        private void change(LocalDateTime to) {
+            try {
+                sailing.reschedule(to);
+            } catch (IllegalStateException e) {
+                throw new IllegalStateException("Time of " + sailing.getId() + " not changed: the sailing is "
+                        + sailing.getStatus() + ".");
+            }
+            sailingDAO.storeSailing(sailing);
+            String text = "Sailing " + sailing.getId() + " (" + sailing.getRoute().code() + ") will depart at "
+                    + to + ".";
+            sendNotifications(NotificationType.TIME_CHANGE, sailing, activeBookings(sailing), text);
+        }
+
+        @Override
+        public String toString() {
+            return "--> departure of " + sailing.getId() + " = " + newDeparture;
+        }
     }
 
     // ------------------------------------------------------------------

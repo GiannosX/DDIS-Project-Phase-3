@@ -3,7 +3,7 @@ package gr.tuc.tuclines.controller.agency.priority;
 import gr.tuc.tuclines.model.policy.OperatingPolicy;
 
 /**
- * [Lab 7 — Strategy & Simple Factory] Αντίστοιχη της {@code FeeStrategyFactory}:
+ * [Lab 8 — Strategy & Simple Factory] Αντίστοιχη της {@code FeeStrategyFactory}:
  * επιλέγει τη σωστή {@link PriorityPolicy} βάσει ρύθμισης, χωρίς if/else στον {@code AgencyRequestProcessor}.
  * [Lab 5 — Singleton] Διαβάζει την ενεργή πολιτική από το {@link OperatingPolicy#getInstance()} (FR-ADM-04).
  */
@@ -18,7 +18,7 @@ public final class PriorityPolicyFactory {
     }
 
     /**
-     * [Lab 7 — Βήμα 2: getStrategyFor] Επιστρέφει τη {@link PriorityPolicy} για το όνομα πολιτικής.
+     * [Lab 8 — Βήμα 2: getStrategyFor] Επιστρέφει τη {@link PriorityPolicy} για το όνομα πολιτικής.
      *
      * @throws IllegalArgumentException αν το όνομα πολιτικής είναι άγνωστο ή κενό
      */

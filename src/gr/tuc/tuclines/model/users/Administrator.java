@@ -39,7 +39,7 @@ public class Administrator extends User {
 
     /** FR-ADM-07 */
     public void changeSailingTime(Sailing sailing, LocalDateTime newDeparture) {
-        sailing.changeTime(newDeparture);
+        sailing.reschedule(newDeparture);
     }
 
     /** FR-ADM-02 */

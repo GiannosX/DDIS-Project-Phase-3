@@ -43,6 +43,11 @@ public class Route {
         fares.add(fare);
     }
 
+    /** Removes the fare of a category and season (used to undo a new fare, FR-ADM-06). */
+    public void removeFare(FareCategory category, Season season) {
+        fares.removeIf(f -> f.appliesTo(category, season));
+    }
+
     /** E.g. "CHQ-PIR", like the route field of the Agency Service. */
     public String code() {
         return departurePort.getCode() + "-" + arrivalPort.getCode();

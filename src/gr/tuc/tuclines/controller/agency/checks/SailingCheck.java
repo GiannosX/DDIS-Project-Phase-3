@@ -16,10 +16,10 @@ import gr.tuc.tuclines.persistence.dao.DAOFactory;
 import gr.tuc.tuclines.persistence.dao.SailingDAO;
 
 /**
- * [Lab 7 — CoR ConcreteHandler] Υπάρχει το δρομολόγιο, δεν έχει ακυρωθεί, και είναι ανοικτές οι πωλήσεις;
+ * [Lab 8 — CoR ConcreteHandler] Υπάρχει το δρομολόγιο, δεν έχει ακυρωθεί, και είναι ανοικτές οι πωλήσεις;
  * [Lab 6 — DAO] Ανακτά δρομολόγια και πρακτορεία μέσω {@link SailingDAO} / {@link AgencyDAO}.
  */
-public class SailingCheck extends RequestCheck {
+public class SailingCheck extends BaseCheck {
 
     private final SailingDAO sailingDAO;
     private final AgencyDAO agencyDAO;

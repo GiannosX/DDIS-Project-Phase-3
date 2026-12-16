@@ -15,10 +15,10 @@ import gr.tuc.tuclines.persistence.dao.DAOFactory;
 import gr.tuc.tuclines.persistence.dao.SailingDAO;
 
 /**
- * [Lab 7 — CoR ConcreteHandler] Υπάρχει διαθεσιμότητα στις κατηγορίες του αιτήματος; (NFR-07, BR-03)
+ * [Lab 8 — CoR ConcreteHandler] Υπάρχει διαθεσιμότητα στις κατηγορίες του αιτήματος; (NFR-07, BR-03)
  * [Lab 6 — DAO] Ανακτά το δρομολόγιο μέσω {@link SailingDAO}.
  */
-public class AvailabilityCheck extends RequestCheck {
+public class AvailabilityCheck extends BaseCheck {
 
     private final SailingDAO sailingDAO;
     private String lastFailMessage = "Insufficient availability";

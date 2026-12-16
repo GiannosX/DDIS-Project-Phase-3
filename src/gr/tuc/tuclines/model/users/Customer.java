@@ -57,6 +57,11 @@ public class Customer extends User {
         }
     }
 
+    /** Called by {@link Booking#discard()}. */
+    public void removeBooking(Booking booking) {
+        bookings.remove(booking);
+    }
+
     /** Called by the Notification constructor. */
     public void addNotification(Notification notification) {
         if (!notifications.contains(notification)) {

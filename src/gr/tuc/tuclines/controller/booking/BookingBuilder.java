@@ -8,58 +8,40 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-import gr.tuc.tuclines.model.agency.Agency;
 import gr.tuc.tuclines.model.booking.Booking;
 import gr.tuc.tuclines.model.booking.Passenger;
-import gr.tuc.tuclines.model.booking.SalesChannel;
 import gr.tuc.tuclines.model.booking.Vehicle;
 import gr.tuc.tuclines.model.finance.PromoCode;
 import gr.tuc.tuclines.model.fleet.Cabin;
-import gr.tuc.tuclines.model.policy.BusinessRules;
 import gr.tuc.tuclines.model.schedule.Sailing;
-import gr.tuc.tuclines.model.users.Customer;
 
 /**
- * «control» Builder: σύνθεση κράτησης βήμα-βήμα με έλεγχο BR-03.
+ * «control» [Lab 9 — Builder] Like {@code task.TaskBuilder}: collects the parts of a booking
+ * step by step and makes it at the end with {@link #build()}. Every concrete builder knows which
+ * kind of booking it makes: {@link CustomerBookingBuilder} (web / ticket office) and
+ * {@link AgencyBookingBuilder} (agency RESERVE). The Director is the controller that knows which
+ * booking it wants: {@link BookingController#createBooking} and the AgencyRequestProcessor.
+ * <p>
+ * The build is all or nothing: if one part is rejected (BR-03, FR-BK-08), the booking is
+ * discarded and holds no seats.
  */
-public class BookingBuilder {
+public abstract class BookingBuilder {
 
-    private String code;
-    private Sailing sailing;
-    private Customer customer;
-    private Agency agency;
-    private String agencyRef;
-    private SalesChannel salesChannel = SalesChannel.WEB;
-    private PromoCode promoCode;
-    private LocalDateTime now;
-
-    private final List<Passenger> passengers = new ArrayList<>();
-    private final Map<Passenger, Cabin> cabinAssignments = new LinkedHashMap<>();
-    private final List<Vehicle> vehicles = new ArrayList<>();
+    protected String code;
+    protected Sailing sailing;
+    protected PromoCode promoCode;
+    protected LocalDateTime now;
+    protected final List<Passenger> passengers = new ArrayList<>();
+    protected final Map<Passenger, Cabin> cabinAssignments = new LinkedHashMap<>();
+    protected final List<Vehicle> vehicles = new ArrayList<>();
 
     public BookingBuilder withCode(String code) {
         this.code = code;
-        return this;
+        return this;          // returns the builder itself
     }
 
     public BookingBuilder forSailing(Sailing sailing) {
         this.sailing = sailing;
-        return this;
-    }
-
-    public BookingBuilder forCustomer(Customer customer, SalesChannel channel) {
-        this.customer = customer;
-        this.salesChannel = channel;
-        this.agency = null;
-        this.agencyRef = null;
-        return this;
-    }
-
-    public BookingBuilder forAgency(Agency agency, String agencyRef) {
-        this.agency = agency;
-        this.agencyRef = agencyRef;
-        this.salesChannel = SalesChannel.AGENCY;
-        this.customer = null;
         return this;
     }
 
@@ -73,12 +55,14 @@ public class BookingBuilder {
         return this;
     }
 
+    /** Adds ONE passenger at the end of the list. */
     public BookingBuilder addPassenger(Passenger passenger) {
         Objects.requireNonNull(passenger, "passenger");
         this.passengers.add(passenger);
         return this;
     }
 
+    /** Adds a passenger who stays in the cabin {@code cabin} (null: no cabin yet). */
     public BookingBuilder addPassenger(Passenger passenger, Cabin cabin) {
         addPassenger(passenger);
         if (cabin != null) {
@@ -93,38 +77,49 @@ public class BookingBuilder {
         return this;
     }
 
-    public Booking build() {
+    /** Makes the booking. Every concrete builder knows which kind. */
+    public abstract Booking build();
+
+    /**
+     * Common last step of {@link #build()}: adds the parts to the new booking. If a part is
+     * rejected, the booking is discarded (it leaves the sailing and holds no seats) and the
+     * exception goes to the caller.
+     */
+    protected Booking addParts(Booking booking) {
+        try {
+            if (promoCode != null) {
+                booking.setPromoCode(promoCode);
+            }
+            for (Passenger p : passengers) {
+                booking.addPassenger(p);
+            }
+            for (Map.Entry<Passenger, Cabin> entry : cabinAssignments.entrySet()) {
+                entry.getKey().assignCabin(entry.getValue());
+            }
+            for (Vehicle v : vehicles) {
+                booking.addVehicle(v);
+            }
+            booking.calculateTotal();
+            return booking;
+        } catch (RuntimeException e) {
+            booking.discard();
+            throw e;
+        }
+    }
+
+    protected void requireSailing() {
         if (sailing == null) {
             throw new IllegalStateException("Απαιτείται δρομολόγιο (sailing)");
         }
-        if (passengers.isEmpty() || passengers.size() > BusinessRules.MAX_PASSENGERS_PER_BOOKING) {
-            throw new IllegalStateException(
-                    "Η κράτηση πρέπει να έχει 1 έως " + BusinessRules.MAX_PASSENGERS_PER_BOOKING + " επιβάτες (BR-03)");
-        }
+    }
 
-        String bookingCode = (code != null && !code.isBlank())
+    protected String bookingCode() {
+        return (code != null && !code.isBlank())
                 ? code
                 : "BK-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-        LocalDateTime timestamp = (now != null) ? now : LocalDateTime.now();
+    }
 
-        Booking booking = (agency != null)
-                ? Booking.forAgency(bookingCode, sailing, agency, agencyRef, timestamp)
-                : Booking.forCustomer(bookingCode, sailing, customer, salesChannel, timestamp);
-
-        if (promoCode != null) {
-            booking.setPromoCode(promoCode);
-        }
-        for (Passenger p : passengers) {
-            booking.addPassenger(p);
-        }
-        for (Map.Entry<Passenger, Cabin> entry : cabinAssignments.entrySet()) {
-            entry.getKey().assignCabin(entry.getValue());
-        }
-        for (Vehicle v : vehicles) {
-            booking.addVehicle(v);
-        }
-
-        booking.calculateTotal();
-        return booking;
+    protected LocalDateTime timestamp() {
+        return (now != null) ? now : LocalDateTime.now();
     }
 }

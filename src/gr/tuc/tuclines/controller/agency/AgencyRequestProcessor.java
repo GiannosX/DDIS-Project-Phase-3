@@ -20,6 +20,7 @@ import gr.tuc.tuclines.controller.agency.checks.RequestCheck;
 import gr.tuc.tuclines.controller.agency.checks.SailingCheck;
 import gr.tuc.tuclines.controller.agency.priority.PriorityPolicy;
 import gr.tuc.tuclines.controller.agency.priority.PriorityPolicyFactory;
+import gr.tuc.tuclines.controller.booking.AgencyBookingBuilder;
 import gr.tuc.tuclines.integration.NetDataManager.GatewayException;
 import gr.tuc.tuclines.integration.agency.AgencyService;
 import gr.tuc.tuclines.model.agency.Agency;
@@ -60,12 +61,15 @@ import gr.tuc.tuclines.persistence.dao.SailingDAO;
  */
 public class AgencyRequestProcessor {
 
+    /** Το mock server δέχεται διάστημα το πολύ 14 ημερών (336 ωρών) ανά κλήση (mock README §1.3). */
+    static final Duration MAX_FETCH_WINDOW = Duration.ofHours(336);
+
     private final AgencyService agencyService;
     private final AgencyDAO agencyDAO;
     private final SailingDAO sailingDAO;
     private final BookingDAO bookingDAO;
 
-    /** [Lab 7 — Chain of Responsibility] Ο 1ος κρίκος της αλυσίδας ελέγχων (αντίστοιχο του TransferRail.checks). */
+    /** [Lab 8 — Chain of Responsibility] Ο 1ος κρίκος της αλυσίδας ελέγχων (αντίστοιχο του TransferRail.checks). */
     private final RequestCheck checks;
 
     /** Τρέχων χρόνος προσομοίωσης για τον έλεγχο {@link SailingCheck}. */
@@ -77,7 +81,10 @@ public class AgencyRequestProcessor {
     /** Ιχνηλάτηση επεξεργασμένων requestId για αποφυγή διπλοεπεξεργασίας (§1.3). */
     private final Set<String> processedRequestIds = new HashSet<>();
 
-    /** Τελευταίο επιτυχημένο άκρο ανάκτησης, ώστε να μη χάνονται διαστήματα σε βλάβη (NFR-05). */
+    /**
+     * Ως εδώ έχουν ανακτηθεί τα αιτήματα, ώστε να μη χάνονται διαστήματα σε βλάβη (NFR-05).
+     * Ορίζεται στην πρώτη κλήση, ακόμη κι αν η πρώτη ανάκτηση αποτύχει.
+     */
     private LocalDateTime lastSuccessfulTo;
 
     /** Αποθηκεύει τα accommodations κάθε RESERVE ανά (agencyCode:agencyRef) για αντιστοίχιση στο ISSUE. */
@@ -104,7 +111,7 @@ public class AgencyRequestProcessor {
         this.sailingDAO = Objects.requireNonNull(sailingDAO, "sailingDAO");
         this.bookingDAO = Objects.requireNonNull(bookingDAO, "bookingDAO");
 
-        // [Lab 7 — Βήμα 5α] Η αλυσίδα ελέγχων στήνεται μία φορά στον constructor
+        // [Lab 8 — Βήμα 5α] Η αλυσίδα ελέγχων στήνεται μία φορά στον constructor
         RequestCheck agencyCheck = new AgencyCheck(this.agencyDAO);
         RequestCheck sailingCheck = new SailingCheck(this.sailingDAO, this.agencyDAO, () -> this.currentStepTime);
         RequestCheck availabilityCheck = new AvailabilityCheck(this.sailingDAO);
@@ -122,7 +129,8 @@ public class AgencyRequestProcessor {
     /**
      * Εκτελεί το βήμα επεξεργασίας πρακτορείων για το διάστημα (from, to] (FR-AGN-01..05).
      * 1) Ξαναστέλνει εκκρεμή αποτελέσματα/δηλώσεις του Outbox (NFR-05).
-     * 2) Ανακτά αιτήματα από το (effectiveFrom, to] — αν προηγούμενο βήμα απέτυχε, επεκτείνει το παράθυρο.
+     * 2) Ανακτά αιτήματα από το (effectiveFrom, to] — αν προηγούμενο βήμα απέτυχε, επεκτείνει το παράθυρο,
+     *    σε κομμάτια το πολύ 14 ημερών (όριο του server).
      * 3) Αγνοεί ήδη επεξεργασμένα requestId.
      * 4) Ταξινομεί βάσει της ενεργής PriorityPolicy (FR-ADM-04).
      * 5) Επεξεργάζεται κάθε αίτημα (ποτέ crash: άκυρο → REJECTED).
@@ -135,19 +143,29 @@ public class AgencyRequestProcessor {
         // 1. Retry any pending results or sales events from previous failed steps (NFR-05)
         agencyService.flushOutbox();
 
-        // 2. Fetch requests — if an earlier step failed, recover from lastSuccessfulTo
-        LocalDateTime queryFrom = (lastSuccessfulTo != null && lastSuccessfulTo.isBefore(from))
-                ? lastSuccessfulTo
-                : from;
+        // 2. Fetch requests — if an earlier step failed, recover from lastSuccessfulTo.
+        //    On the first call the watermark starts at 'from', so a failed first fetch is retried too.
+        if (lastSuccessfulTo == null) {
+            lastSuccessfulTo = from;
+        }
+        LocalDateTime queryFrom = lastSuccessfulTo.isBefore(from) ? lastSuccessfulTo : from;
 
-        List<AgencyRequest> fetched;
-        try {
-            fetched = agencyService.fetchRequests(queryFrom, to);
-            lastSuccessfulTo = to; // Advance watermark ONLY after successful fetch & parse (§7)
-        } catch (GatewayException e) {
-            System.err.println("[AgencyRequestProcessor] Failed to fetch requests for ("
-                    + queryFrom + ", " + to + "]: " + e.getMessage());
-            return new ArrayList<>();
+        List<AgencyRequest> fetched = new ArrayList<>();
+        LocalDateTime chunkFrom = queryFrom;
+        while (chunkFrom.isBefore(to)) {
+            LocalDateTime chunkTo = chunkFrom.plus(MAX_FETCH_WINDOW);
+            if (chunkTo.isAfter(to)) {
+                chunkTo = to;
+            }
+            try {
+                fetched.addAll(agencyService.fetchRequests(chunkFrom, chunkTo));
+                lastSuccessfulTo = chunkTo; // Advance watermark ONLY after successful fetch & parse (§7)
+            } catch (GatewayException e) {
+                System.err.println("[AgencyRequestProcessor] Failed to fetch requests for ("
+                        + chunkFrom + ", " + chunkTo + "]: " + e.getMessage());
+                break; // the rest is fetched in a next step; what was fetched is processed now
+            }
+            chunkFrom = chunkTo;
         }
 
         // 3. Deduplicate already processed requestIds (§1.3)
@@ -258,7 +276,7 @@ public class AgencyRequestProcessor {
     AgencyResult processSingle(AgencyRequest request, LocalDateTime now) {
         this.currentStepTime = now;
         try {
-            // [Lab 7 — Βήμα 5β] Όλοι οι έλεγχοι μέσω του 1ου κρίκου της αλυσίδας
+            // [Lab 8 — Βήμα 5β] Όλοι οι έλεγχοι μέσω του 1ου κρίκου της αλυσίδας
             checks.handle(request);
 
             switch (request.getType()) {
@@ -281,18 +299,23 @@ public class AgencyRequestProcessor {
 
     // ---- RESERVE (FR-AGN-02) ----
 
+    /** [Lab 9 — Builder] Director: ζητά την κράτηση του RESERVE από τον {@link AgencyBookingBuilder}. */
     private AgencyResult handleReserve(AgencyRequest request, LocalDateTime now) {
         Agency agency = agencyDAO.loadAgency(request.getAgencyCode());
         Sailing sailing = SailingCheck.resolveSailing(sailingDAO, request);
 
-        String bookingCode = nextBookingCode();
-        Booking booking = Booking.forAgency(bookingCode, sailing, agency, request.getAgencyRef(), now);
+        AgencyBookingBuilder builder = new AgencyBookingBuilder().forAgency(agency, request.getAgencyRef());
         for (AccommodationItem acc : request.getAccommodations()) {
-            booking.reserve(acc.getCategory(), acc.getQuantity());
+            builder.reserve(acc.getCategory(), acc.getQuantity());
         }
         for (VehicleItem veh : request.getVehicles()) {
-            booking.reserve(veh.getCategory(), veh.getQuantity());
+            builder.reserve(veh.getCategory(), veh.getQuantity());
         }
+        Booking booking = builder
+                .withCode(nextBookingCode())
+                .forSailing(sailing)
+                .createdAt(now)
+                .build();
 
         bookingDAO.storeBooking(booking);
         reservedAccommodations.put(refKey(agency.getCode(), request.getAgencyRef()), request.getAccommodations());
@@ -303,9 +326,27 @@ public class AgencyRequestProcessor {
 
     // ---- ISSUE (FR-AGN-03) ----
 
+    /**
+     * Όλα ή τίποτα: αν απορριφθεί ένας επιβάτης, ένα όχημα ή η χρέωση, η κράτηση μένει όπως
+     * ήταν μετά το RESERVE (HELD, χωρίς επιβάτες) και το πρακτορείο δεν χρεώνεται.
+     */
     private AgencyResult handleIssue(AgencyRequest request, LocalDateTime now) {
         Agency agency = agencyDAO.loadAgency(request.getAgencyCode());
         Booking booking = agency.findBooking(request.getAgencyRef());
+        if (booking == null) {
+            throw new IllegalStateException("No reservation found for agencyRef: " + request.getAgencyRef());
+        }
+        try {
+            return issue(request, agency, booking, now);
+        } catch (RuntimeException e) {
+            if (booking.getStatus() == BookingStatus.HELD) {
+                booking.clearContents();
+            }
+            throw e;
+        }
+    }
+
+    private AgencyResult issue(AgencyRequest request, Agency agency, Booking booking, LocalDateTime now) {
         Sailing sailing = booking.getSailing();
         String key = refKey(agency.getCode(), request.getAgencyRef());
         List<AccommodationItem> reservedAccs = reservedAccommodations.get(key);
@@ -357,19 +398,26 @@ public class AgencyRequestProcessor {
             vehicleByIndex.put(vItem.getIndex(), vehicle);
         }
 
-        // Confirm payment -> issues e-tickets & computes totalAmount
-        booking.confirmPayment(now);
-
-        double total = booking.getTotalAmount();
+        // Charge first: if the credit is not enough, no ticket is issued (FR-AGN-03)
+        double total = booking.calculateTotal();
         double fareAfterDiscounts = BusinessRules.round2(total - booking.totalFees());
         double commission = agency.calculateCommission(fareAfterDiscounts);
         double netAmount = BusinessRules.round2(total - commission);
 
-        if (netAmount > 0) {
-            boolean charged = agency.charge(netAmount);
-            if (!charged) {
-                throw new IllegalStateException("Insufficient credit limit for " + netAmount + " EUR");
+        if (netAmount > 0 && !agency.charge(netAmount)) {
+            throw new IllegalStateException("Insufficient credit limit for " + netAmount + " EUR");
+        }
+        // Confirm payment -> issues e-tickets. If it fails, the charge is taken back.
+        try {
+            booking.confirmPayment(now);
+        } catch (RuntimeException e) {
+            if (netAmount > 0) {
+                agency.credit(netAmount);
             }
+            throw e;
+        }
+
+        if (netAmount > 0) {
             new FinancialTransaction(TransactionType.AGENCY_CHARGE, netAmount, now,
                     "Agency issue " + booking.getAgencyRef(), request.getRequestId(), booking, agency);
         }
@@ -654,7 +702,7 @@ public class AgencyRequestProcessor {
         boolean includesFees = booking.getSailing().getStatus() == SailingStatus.CANCELLED
                 || booking.getSailing().delayMinutes() >= OperatingPolicy.getInstance().getFreeCancelDelayLimit();
         double farePortion = includesFees
-                ? BusinessRules.round2(grossRefund - booking.totalFees())
+                ? BusinessRules.round2(grossRefund - booking.activeFees())
                 : grossRefund;
         double commissionAdjustment = agency.calculateCommission(Math.max(0.0, farePortion));
         return BusinessRules.round2(Math.max(0.0, grossRefund - commissionAdjustment));

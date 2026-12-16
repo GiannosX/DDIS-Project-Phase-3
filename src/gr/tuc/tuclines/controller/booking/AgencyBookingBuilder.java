@@ -1,0 +1,68 @@
+package gr.tuc.tuclines.controller.booking;
+
+import java.util.EnumMap;
+import java.util.Map;
+
+import gr.tuc.tuclines.model.agency.Agency;
+import gr.tuc.tuclines.model.booking.Booking;
+import gr.tuc.tuclines.model.booking.SeatCategory;
+import gr.tuc.tuclines.model.booking.VehicleType;
+import gr.tuc.tuclines.model.policy.BusinessRules;
+
+/**
+ * «control» [Lab 9 — Builder] ConcreteBuilder, like {@code task.ProcessTaskBuilder}: makes the
+ * booking of an agency RESERVE. It holds quantities per category without passengers; the
+ * passengers come later with the ISSUE (FR-AGN-02, BR-06).
+ * Call {@link #forAgency} and {@link #reserve} first: the setters of {@link BookingBuilder}
+ * return the base type.
+ */
+public class AgencyBookingBuilder extends BookingBuilder {
+
+    private Agency agency;
+    private String agencyRef;
+    private final Map<SeatCategory, Integer> seats = new EnumMap<>(SeatCategory.class);
+    private final Map<VehicleType, Integer> vehicleSpaces = new EnumMap<>(VehicleType.class);
+
+    public AgencyBookingBuilder forAgency(Agency agency, String agencyRef) {
+        this.agency = agency;
+        this.agencyRef = agencyRef;
+        return this;
+    }
+
+    /** Holds {@code quantity} units of an accommodation category (cabins count as one unit each). */
+    public AgencyBookingBuilder reserve(SeatCategory category, int quantity) {
+        seats.merge(category, quantity, Integer::sum);
+        return this;
+    }
+
+    /** Holds {@code quantity} spaces of a vehicle type. */
+    public AgencyBookingBuilder reserve(VehicleType type, int quantity) {
+        vehicleSpaces.merge(type, quantity, Integer::sum);
+        return this;
+    }
+
+    @Override
+    public Booking build() {
+        requireSailing();
+        if (passengers.size() > BusinessRules.MAX_PASSENGERS_PER_BOOKING) {
+            throw new IllegalStateException(
+                    "At most " + BusinessRules.MAX_PASSENGERS_PER_BOOKING + " passengers per booking (BR-03)");
+        }
+        if (passengers.isEmpty() && seats.isEmpty() && vehicleSpaces.isEmpty()) {
+            throw new IllegalStateException("A RESERVE needs at least one accommodation item");
+        }
+        Booking booking = Booking.forAgency(bookingCode(), sailing, agency, agencyRef, timestamp());
+        try {
+            for (Map.Entry<SeatCategory, Integer> e : seats.entrySet()) {
+                booking.reserve(e.getKey(), e.getValue());
+            }
+            for (Map.Entry<VehicleType, Integer> e : vehicleSpaces.entrySet()) {
+                booking.reserve(e.getKey(), e.getValue());
+            }
+        } catch (RuntimeException e) {
+            booking.discard();
+            throw e;
+        }
+        return addParts(booking);
+    }
+}

@@ -81,6 +81,11 @@ public class Agency {
         }
     }
 
+    /** Called by {@link Booking#discard()}. */
+    public void removeBooking(Booking booking) {
+        bookings.remove(booking);
+    }
+
     public void addNotification(Notification notification) {
         if (!notifications.contains(notification)) {
             notifications.add(notification);

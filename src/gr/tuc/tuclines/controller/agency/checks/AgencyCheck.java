@@ -7,10 +7,10 @@ import gr.tuc.tuclines.persistence.dao.AgencyDAO;
 import gr.tuc.tuclines.persistence.dao.DAOFactory;
 
 /**
- * [Lab 7 — CoR ConcreteHandler] Υπάρχει το πρακτορείο και είναι έγκυρα τα βασικά πεδία του αιτήματος;
+ * [Lab 8 — CoR ConcreteHandler] Υπάρχει το πρακτορείο και είναι έγκυρα τα βασικά πεδία του αιτήματος;
  * [Lab 6 — DAO] Ανακτά το πρακτορείο μέσω {@link AgencyDAO}.
  */
-public class AgencyCheck extends RequestCheck {
+public class AgencyCheck extends BaseCheck {
 
     private final AgencyDAO agencyDAO;
     private String lastFailMessage = "Invalid agency";

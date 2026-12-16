@@ -8,6 +8,7 @@ import java.util.List;
 import gr.tuc.tuclines.controller.payment.PaymentController;
 import gr.tuc.tuclines.controller.notification.NotificationService;
 import gr.tuc.tuclines.integration.weather.WeatherService;
+import gr.tuc.tuclines.model.finance.FinancialTransaction;
 import gr.tuc.tuclines.model.fleet.Port;
 import gr.tuc.tuclines.model.fleet.Ship;
 import gr.tuc.tuclines.model.notification.NotificationType;
@@ -82,9 +83,16 @@ public class SimulationFinalTest {
                 new PaymentController() {
 
             @Override
-            public void refundAll(Sailing sailing) {
+            public List<FinancialTransaction> refundAll(
+                    Sailing sailing,
+                    LocalDateTime now) {
 
                 order.add("Refunds");
+
+                check("Refunds use simulation time",
+                        now.equals(end));
+
+                return List.of();
             }
         };
 
@@ -110,7 +118,7 @@ public class SimulationFinalTest {
                 payments,
                 notifications);
 
-        engine.setStepListener(result -> {
+        engine.attach(result -> {
 
             order.add("GUI listener");
 

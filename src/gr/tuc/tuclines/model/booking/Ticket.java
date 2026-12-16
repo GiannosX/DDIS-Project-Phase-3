@@ -4,8 +4,13 @@ import java.util.Objects;
 
 import gr.tuc.tuclines.model.policy.BusinessRules;
 
-/** «entity» Ticket — e-ticket of a passenger or a vehicle (FR-BK-09). */
-public class Ticket {
+/**
+ * «entity» Ticket — e-ticket of a passenger or a vehicle (FR-BK-09).
+ * [Lab 5 — Factory] Like {@code lab.tuclines.model.Ticket}: every category is a subclass
+ * (DeckTicket, SeatTicket, CabinTicket, VehicleTicket, MotoTicket, TruckTicket), and only the
+ * {@link TicketFactory} chooses which one. The price comes from the fare table of the route.
+ */
+public abstract class Ticket {
 
     private final String number;
     private final double fare;
@@ -29,15 +34,21 @@ public class Ticket {
         this.vehicle = vehicle;
     }
 
-    public static Ticket forPassenger(String number, Passenger passenger) {
-        double base = passenger.baseFare();
-        double discount = BusinessRules.round2(base - passenger.calculateFare());
-        return new Ticket(number, base, discount, passenger.fee(), Objects.requireNonNull(passenger), null);
+    /** Ticket of a passenger: fare before discounts, the discount, and the fee (BR-01, BR-02). */
+    protected Ticket(String number, Passenger passenger) {
+        this(number, Objects.requireNonNull(passenger, "passenger").baseFare(),
+                BusinessRules.round2(passenger.baseFare() - passenger.calculateFare()),
+                passenger.fee(), passenger, null);
     }
 
-    public static Ticket forVehicle(String number, Vehicle vehicle) {
-        return new Ticket(number, vehicle.calculateFare(), 0.0, BusinessRules.TICKET_FEE, null, Objects.requireNonNull(vehicle));
+    /** Ticket of a vehicle: no discounts for vehicles (BR-01). */
+    protected Ticket(String number, Vehicle vehicle) {
+        this(number, Objects.requireNonNull(vehicle, "vehicle").calculateFare(), 0.0,
+                BusinessRules.TICKET_FEE, null, vehicle);
     }
+
+    /** The name of the category, as printed on the ticket (e.g. "Deck"). */
+    public abstract String category();
 
     public double finalPrice() {
         return BusinessRules.round2(fare - discount + fee);
@@ -64,4 +75,10 @@ public class Ticket {
     public TicketStatus getStatus() { return status; }
     public Passenger getPassenger() { return passenger; }
     public Vehicle getVehicle() { return vehicle; }
+
+    @Override
+    public String toString() {
+        String holder = passenger != null ? passenger.getFullName() : vehicle.getLicensePlate();
+        return number + " " + category() + " " + holder + " " + finalPrice() + " EUR [" + status + "]";
+    }
 }

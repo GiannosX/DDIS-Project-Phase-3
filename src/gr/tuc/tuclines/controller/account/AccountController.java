@@ -27,6 +27,10 @@ public class AccountController {
     public Customer register(String fullName, String email, String plainPassword,
                              String mobile, NotificationChannel channel) {
         String normalizedEmail = Objects.requireNonNull(email, "email").trim().toLowerCase();
+        if (mobile == null || mobile.isBlank()) {
+            // Μόνο οι 4 παλιοί πελάτες του PELATES.DAT δεν έχουν κινητό (NFR-10)· η εγγραφή το ζητά πάντα
+            throw new IllegalArgumentException("Το κινητό είναι υποχρεωτικό στην εγγραφή (FR-CUST-01)");
+        }
         if (findByEmail(normalizedEmail).isPresent()) {
             throw new IllegalArgumentException("Το email χρησιμοποιείται ήδη σε άλλον λογαριασμό");
         }
@@ -102,10 +106,13 @@ public class AccountController {
                 .findFirst();
     }
 
-    /** NFR-08: Ο πελάτης βλέπει και τροποποιεί μόνο τα δικά του στοιχεία. */
+    /** NFR-08: Μόνο ο συνδεδεμένος πελάτης βλέπει και τροποποιεί τα στοιχεία του. */
     private void requireAccess(Customer customer) {
         Objects.requireNonNull(customer, "customer");
-        if (currentCustomer != null && !currentCustomer.getEmail().equals(customer.getEmail())) {
+        if (currentCustomer == null) {
+            throw new SecurityException("Απαιτείται σύνδεση (NFR-08)");
+        }
+        if (!currentCustomer.getEmail().equals(customer.getEmail())) {
             throw new SecurityException("Δεν επιτρέπεται πρόσβαση σε στοιχεία άλλου πελάτη");
         }
     }

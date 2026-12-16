@@ -10,7 +10,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Consumer;
 
 import gr.tuc.tuclines.controller.operations.CheckInController;
 import gr.tuc.tuclines.controller.operations.WeatherPolicyEngine;
@@ -32,6 +31,12 @@ import gr.tuc.tuclines.persistence.dao.SailingDAO;
 /**
  * Κεντρικός μηχανισμός προσομοίωσης.
  * FR-SIM-01..03.
+ * <p>
+ * [Lab 10 — Observer] Subject: ενημερώνει τους {@link SimulationObserver} μετά από κάθε βήμα.
+ * [Lab 10 — Command] Invoker: οι επιστροφές και οι ειδοποιήσεις ενός βήματος γίνονται εντολές
+ * και εκτελούνται στο τέλος του βήματος, με τη σειρά που δημιουργήθηκαν.
+ * [Lab 10 — Monitor Object] Μόνο ένα βήμα τη φορά: όποιο νήμα ζητήσει βήμα ενώ τρέχει άλλο
+ * περιμένει με wait() και ξυπνά με notifyAll() όταν τελειώσει.
  */
 public class SimulationEngine {
 
@@ -61,16 +66,22 @@ public class SimulationEngine {
 
     private final List<SimulationObserver> observers = new ArrayList<>();
 
-    private SimulationObserver legacyObserver;
-
+    /** Monitor: τρέχει βήμα; και ποιο νήμα το τρέχει. */
     private boolean stepInProgress;
 
+    private Thread stepThread;
+
+    /** [Lab 10 — Observer] Όπως ο CalculatorObserver: όποιος θέλει να ενημερώνεται για κάθε βήμα. */
     public interface SimulationObserver {
 
         void update(StepResult result);
     }
 
-    /** Εντολή εκτέλεσης χωρίς undo: οι εξωτερικές πράξεις δεν αναιρούνται εδώ. */
+    /**
+     * [Lab 10 — Command] Εντολή που εκτελείται στο τέλος του βήματος. Δεν έχει undo:
+     * μια επιστροφή χρημάτων ή μια ειδοποίηση που στάλθηκε δεν παίρνονται πίσω. Οι αλλαγές
+     * του διαχειριστή που αναιρούνται είναι οι AdminCommand του ScheduleController.
+     */
     private interface StepCommand {
 
         void execute();
@@ -464,7 +475,7 @@ public class SimulationEngine {
     }
 
     /*
-     * Listener για ενημέρωση του SimulationView.
+     * [Lab 10 — Observer] Οι observers (π.χ. SimulationView) ενημερώνονται μετά από κάθε βήμα.
      */
 
     public synchronized void attach(
@@ -484,40 +495,13 @@ public class SimulationEngine {
         observers.remove(observer);
     }
 
-    /**
-     * Συμβατότητα με το υπάρχον API της GUI και των tests.
-     */
-    public synchronized void setStepListener(
-            Consumer<StepResult> listener) {
-
-        Objects.requireNonNull(listener);
-
-        legacyObserver = new SimulationObserver() {
-
-            @Override
-            public void update(StepResult result) {
-
-                listener.accept(result);
-            }
-        };
-    }
-
     private void notifyObservers(StepResult result) {
 
         List<SimulationObserver> snapshot;
 
-        SimulationObserver listener;
-
         synchronized (this) {
 
             snapshot = new ArrayList<>(observers);
-
-            listener = legacyObserver;
-        }
-
-        if (listener != null) {
-
-            notifyObserver(listener, result);
         }
 
         for (SimulationObserver observer : snapshot) {
@@ -546,11 +530,8 @@ public class SimulationEngine {
             LocalDateTime from,
             LocalDateTime to) {
 
-        if (stepInProgress) {
-
-            throw new IllegalStateException(
-                    "A step is already in progress.");
-        }
+        // Monitor: περιμένει να τελειώσει το βήμα που τρέχει.
+        awaitNoStep();
 
         Objects.requireNonNull(from);
         Objects.requireNonNull(to);
@@ -594,15 +575,12 @@ public class SimulationEngine {
         LocalDateTime to;
 
         // Μόνο ένα ωριαίο βήμα ανά engine,
-        // ακόμη και αν η GUI καλεί ταυτόχρονα.
+        // ακόμη και αν η GUI καλεί ταυτόχρονα:
+        // το δεύτερο νήμα περιμένει (Monitor).
 
         synchronized (this) {
 
-            if (stepInProgress) {
-
-                throw new IllegalStateException(
-                        "A step is already in progress.");
-            }
+            awaitNoStep();
 
             if (last == null) {
 
@@ -620,6 +598,8 @@ public class SimulationEngine {
             to = last.plus(STEP);
 
             stepInProgress = true;
+
+            stepThread = Thread.currentThread();
         }
 
         try {
@@ -649,6 +629,41 @@ public class SimulationEngine {
             synchronized (this) {
 
                 stepInProgress = false;
+
+                stepThread = null;
+
+                // Monitor: ξυπνά όσα νήματα περιμένουν για βήμα.
+                notifyAll();
+            }
+        }
+    }
+
+    /**
+     * Monitor: περιμένει (wait) όσο τρέχει βήμα σε άλλο νήμα. Καλείται κρατώντας το κλείδωμα.
+     * Αν το ζητήσει το ίδιο το νήμα του βήματος (π.χ. ένας observer), θα περίμενε τον εαυτό του,
+     * οπότε πετά εξαίρεση.
+     */
+    private void awaitNoStep() {
+
+        if (stepInProgress
+                && stepThread == Thread.currentThread()) {
+
+            throw new IllegalStateException(
+                    "A step cannot be started from inside a step.");
+        }
+
+        while (stepInProgress) {
+
+            try {
+
+                wait();
+
+            } catch (InterruptedException e) {
+
+                Thread.currentThread().interrupt();
+
+                throw new IllegalStateException(
+                        "Interrupted while waiting for the running step.", e);
             }
         }
     }
@@ -760,7 +775,8 @@ public class SimulationEngine {
                 pendingActions.add(
                         new CancellationCommand(
                                 sailing,
-                                activeBookings));
+                                activeBookings,
+                                to));
 
             } else {
 
@@ -928,22 +944,28 @@ public class SimulationEngine {
 
         private final Sailing sailing;
         private final List<Booking> bookings;
+        private final LocalDateTime time;
 
         private CancellationCommand(
                 Sailing sailing,
-                List<Booking> bookings) {
+                List<Booking> bookings,
+                LocalDateTime time) {
 
             this.sailing = sailing;
 
             this.bookings = new ArrayList<>(bookings);
+
+            this.time = time;
         }
 
         @Override
         public void execute() {
 
+            // Ώρα προσομοίωσης, όχι ώρα συστήματος (FR-REP-02/05).
+
             if (paymentController != null) {
 
-                paymentController.refundAll(sailing);
+                paymentController.refundAll(sailing, time);
             }
 
             notifySailing(

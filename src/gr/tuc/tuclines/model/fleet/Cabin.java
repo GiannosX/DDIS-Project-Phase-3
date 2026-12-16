@@ -30,11 +30,14 @@ public class Cabin {
         return passengers > 0 && passengers <= beds;
     }
 
-    /** Is it free on the sailing? Taken = it belongs to a Held or Paid booking. */
+    /**
+     * Is it free on the sailing? Taken = a passenger of a Held or Paid booking stays in it
+     * (a passenger whose ticket was cancelled no longer does).
+     */
     public boolean isAvailable(Sailing sailing) {
         return sailing.getBookings().stream()
                 .filter(Booking::holdsCapacity)
-                .flatMap(b -> b.getPassengers().stream())
+                .flatMap(b -> b.getActivePassengers().stream())
                 .noneMatch(p -> p.getCabin() == this);
     }
 

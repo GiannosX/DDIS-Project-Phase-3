@@ -59,6 +59,11 @@ public class Vehicle {
         this.booking = booking;
     }
 
+    /** Called by {@link Booking#clearContents()}: the vehicle no longer belongs to the booking. */
+    void detach() {
+        this.booking = null;
+    }
+
     private Booking requireBooking() {
         if (booking == null) {
             throw new IllegalStateException("The vehicle has not been added to a booking");

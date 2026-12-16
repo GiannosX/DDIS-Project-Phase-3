@@ -68,29 +68,15 @@ public class MockAgencyService implements AgencyService {
     }
 
     @Override
-    public void declareSale(Booking booking) throws GatewayException {
+    public void declareSale(Booking booking, LocalDateTime occurredAt) throws GatewayException {
         Objects.requireNonNull(booking, "booking");
+        Objects.requireNonNull(occurredAt, "occurredAt");
         if (booking.getSalesChannel() == SalesChannel.AGENCY) {
             return; // Only non-agency sales (WEB / TICKET_OFFICE) are declared (§3.4)
         }
         String eventId = "E-" + booking.getCode() + "-" + booking.getStatus().name()
                 + "-" + eventCounter.getAndIncrement();
-        LocalDateTime occurredAt = booking.getCreatedAt() != null ? booking.getCreatedAt() : LocalDateTime.now();
         Map<String, Object> event = mapper.buildSalesEvent(booking, eventId, occurredAt);
-        salesEventOutbox.add(event);
-        flushSalesEvents();
-    }
-
-    /** Overload allowing the caller to pass the exact simulation timestamp for the sales event. */
-    public void declareSale(Booking booking, LocalDateTime occurredAt) throws GatewayException {
-        Objects.requireNonNull(booking, "booking");
-        if (booking.getSalesChannel() == SalesChannel.AGENCY) {
-            return;
-        }
-        String eventId = "E-" + booking.getCode() + "-" + booking.getStatus().name()
-                + "-" + eventCounter.getAndIncrement();
-        LocalDateTime ts = occurredAt != null ? occurredAt : LocalDateTime.now();
-        Map<String, Object> event = mapper.buildSalesEvent(booking, eventId, ts);
         salesEventOutbox.add(event);
         flushSalesEvents();
     }

@@ -129,6 +129,13 @@ public class Passenger {
         this.booking = booking;
     }
 
+    /** Called by {@link Booking#clearContents()}: the passenger no longer belongs to the booking. */
+    void detach() {
+        this.booking = null;
+        this.cabin = null;
+        this.drivenVehicle = null;
+    }
+
     void setDrivenVehicle(Vehicle vehicle) {
         if (drivenVehicle != null && vehicle != null) {
             throw new IllegalStateException(fullName + " is already the driver of another vehicle (BR-03)");

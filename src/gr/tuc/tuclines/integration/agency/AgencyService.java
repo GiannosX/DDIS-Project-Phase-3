@@ -20,8 +20,10 @@ public interface AgencyService {
     /**
      * Δηλώνει πώληση, κράτηση ή ακύρωση εκτός πρακτορείων (WEB / TICKET_OFFICE)
      * στο Agency Service (§3.4), ώστε τα πρακτορεία να βλέπουν σωστή διαθεσιμότητα.
+     *
+     * @param occurredAt η ώρα της προσομοίωσης που έγινε η πώληση ή η ακύρωση
      */
-    void declareSale(Booking booking) throws GatewayException;
+    void declareSale(Booking booking, LocalDateTime occurredAt) throws GatewayException;
 
     /** Ξαναδοκιμάζει την αποστολή όσων αποτελεσμάτων/δηλώσεων εκκρεμούν στο Outbox (NFR-05). */
     default void flushOutbox() {
