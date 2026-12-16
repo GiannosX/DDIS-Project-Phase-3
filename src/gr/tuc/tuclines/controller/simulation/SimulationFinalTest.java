@@ -1,0 +1,220 @@
+
+package gr.tuc.tuclines.controller.simulation;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+import gr.tuc.tuclines.controller.payment.PaymentController;
+import gr.tuc.tuclines.controller.notification.NotificationService;
+import gr.tuc.tuclines.integration.weather.WeatherService;
+import gr.tuc.tuclines.model.fleet.Port;
+import gr.tuc.tuclines.model.fleet.Ship;
+import gr.tuc.tuclines.model.notification.NotificationType;
+import gr.tuc.tuclines.model.schedule.Route;
+import gr.tuc.tuclines.model.schedule.Sailing;
+import gr.tuc.tuclines.model.schedule.SailingStatus;
+import gr.tuc.tuclines.model.weather.WeatherReport;
+import gr.tuc.tuclines.persistence.dao.DAOFactory;
+
+public class SimulationFinalTest {
+
+    public static void main(String[] args) {
+
+        List<String> order = new ArrayList<>();
+
+        LocalDateTime start =
+                LocalDateTime.of(2026, 12, 2, 5, 0);
+
+        LocalDateTime end = start.plusHours(1);
+
+        LocalDateTime departure = start.plusHours(4);
+
+        Port pir = new Port("PIR", "Piraeus");
+        Port her = new Port("HER", "Heraklion");
+
+        Ship ship = new Ship(
+                "TEST", "Test Ship",
+                200, 100, 50, 20, 10, 0);
+
+        Sailing sailing = new Sailing(
+                "FINAL-S1",
+                new Route(pir, her, 480),
+                ship, null, departure);
+
+        DAOFactory factory = DAOFactory.getDAOFactory();
+
+        factory.getPortDAO().storePort(pir);
+        factory.getPortDAO().storePort(her);
+        factory.getSailingDAO().storeSailing(sailing);
+
+        WeatherReport ban = new WeatherReport(
+                "FINAL-BAN",
+                pir,
+                end,
+                departure.minusHours(1),
+                departure.plusHours(3),
+                -1,
+                true);
+
+        WeatherService weather = (from, to) -> {
+
+            order.add("Weather");
+
+            return List.of(ban);
+        };
+
+        SimulationEngine.StepHooks hooks =
+                new SimulationEngine.StepHooks(
+
+                        now -> order.add("Customer holds"),
+
+                        now -> order.add("Agency holds"),
+
+                        (from, to) ->
+                                order.add("Agency requests"),
+
+                        (from, to) ->
+                                order.add("Submit results")
+                );
+
+        PaymentController payments =
+                new PaymentController() {
+
+            @Override
+            public void refundAll(Sailing sailing) {
+
+                order.add("Refunds");
+            }
+        };
+
+        NotificationService notifications =
+                new NotificationService() {
+
+            @Override
+            public void notifyAgencies(
+                    NotificationType type,
+                    Sailing sailing,
+                    String text) {
+
+                if (type == NotificationType.CANCELLATION) {
+
+                    order.add("Notifications");
+                }
+            }
+        };
+
+        SimulationEngine engine = new SimulationEngine(
+                weather,
+                hooks,
+                payments,
+                notifications);
+
+        engine.setStepListener(result -> {
+
+            order.add("GUI listener");
+
+            check("GUI received correct step",
+
+                    result.from().equals(start)
+                    && result.to().equals(end));
+
+            check("GUI received weather report",
+                    result.weatherReports() == 1);
+
+            check("GUI received cancellation",
+
+                    result.changes().stream()
+                            .anyMatch(change ->
+                                    change.cancelled()));
+
+            check("Clock updated before GUI",
+
+                    SimulationClock.getInstance()
+                            .now().equals(end));
+        });
+
+        engine.start(start, end);
+
+        engine.runToEnd();
+
+        check("Sailing cancelled",
+
+                sailing.getStatus()
+                        == SailingStatus.CANCELLED);
+
+        List<String> expected = List.of(
+                "Weather",
+                "Customer holds",
+                "Agency holds",
+                "Agency requests",
+                "Refunds",
+                "Notifications",
+                "Submit results",
+                "GUI listener");
+
+        check("Correct execution order",
+                order.equals(expected));
+
+        System.out.println();
+        System.out.println("Execution order:");
+
+        for (String action : order) {
+
+            System.out.println(action);
+        }
+
+        // Έλεγχος αποτυχίας ανάκτησης καιρού.
+
+        SimulationEngine failingEngine =
+                new SimulationEngine(
+
+                        (from, to) -> {
+
+                            throw new IllegalStateException(
+                                    "Simulated weather failure");
+                        },
+
+                        List.of());
+
+        failingEngine.start(start, end);
+
+        boolean failureDetected = false;
+
+        try {
+
+            failingEngine.step();
+
+        } catch (IllegalStateException e) {
+
+            failureDetected = true;
+        }
+
+        check("Failure detected", failureDetected);
+
+        check("Clock unchanged after failure",
+
+                SimulationClock.getInstance()
+                        .now().equals(start));
+
+        check("Failed step remains pending",
+
+                failingEngine.hasNext());
+
+        System.out.println("-----------------------------");
+
+        System.out.println("ALL FINAL TESTS PASSED");
+    }
+
+    private static void check(
+            String name, boolean condition) {
+
+        if (!condition) {
+
+            throw new AssertionError(
+                    "FAILED: " + name);
+        }
+
+        System.out.println("PASS: " + name);
+    }
+}

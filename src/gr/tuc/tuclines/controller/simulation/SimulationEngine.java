@@ -1,6 +1,1116 @@
+
 package gr.tuc.tuclines.controller.simulation;
 
-/** «control» Ωριαία βήματα: λήψη → τοπική επεξεργασία → αποστολή (FR-SIM-01..03). */
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
+
+import gr.tuc.tuclines.controller.operations.CheckInController;
+import gr.tuc.tuclines.controller.operations.WeatherPolicyEngine;
+import gr.tuc.tuclines.controller.payment.PaymentController;
+import gr.tuc.tuclines.controller.notification.NotificationService;
+import gr.tuc.tuclines.integration.NetDataManager.GatewayException;
+import gr.tuc.tuclines.integration.weather.WeatherBulletin;
+import gr.tuc.tuclines.integration.weather.WeatherService;
+import gr.tuc.tuclines.model.booking.Booking;
+import gr.tuc.tuclines.model.booking.BookingStatus;
+import gr.tuc.tuclines.model.fleet.Port;
+import gr.tuc.tuclines.model.notification.NotificationType;
+import gr.tuc.tuclines.model.schedule.Sailing;
+import gr.tuc.tuclines.model.schedule.SailingStatus;
+import gr.tuc.tuclines.model.weather.WeatherReport;
+import gr.tuc.tuclines.persistence.dao.DAOFactory;
+import gr.tuc.tuclines.persistence.dao.SailingDAO;
+
+/**
+ * Κεντρικός μηχανισμός προσομοίωσης.
+ * FR-SIM-01..03.
+ */
 public class SimulationEngine {
-    // TODO
+
+    private static final Duration STEP =
+            Duration.ofHours(1);
+
+    private final SimulationClock clock =
+            SimulationClock.getInstance();
+
+    private final WeatherPolicyEngine weatherPolicy =
+            new WeatherPolicyEngine();
+
+    private final CheckInController checkInController =
+            new CheckInController();
+
+    private final WeatherService weatherService;
+    private final List<Sailing> sailings;
+
+    private SailingDAO sailingDAO;
+    private PaymentController paymentController;
+    private NotificationService notificationService;
+
+    private LocalDateTime last;
+    private LocalDateTime end;
+
+    private final Map<Port, List<String>> seenBulletins = new HashMap<>();
+
+    private final List<SimulationObserver> observers = new ArrayList<>();
+
+    private SimulationObserver legacyObserver;
+
+    private boolean stepInProgress;
+
+    public interface SimulationObserver {
+
+        void update(StepResult result);
+    }
+
+    /** Εντολή εκτέλεσης χωρίς undo: οι εξωτερικές πράξεις δεν αναιρούνται εδώ. */
+    private interface StepCommand {
+
+        void execute();
+    }
+
+    /*
+     * Συμβόλαια για τη σύνδεση με τους άλλους ρόλους.
+     */
+
+    @FunctionalInterface
+    public interface TimeAction {
+
+        void execute(LocalDateTime now) throws Exception;
+    }
+
+    @FunctionalInterface
+    public interface WindowAction {
+
+        void execute(LocalDateTime from,
+                     LocalDateTime to) throws Exception;
+    }
+
+    public static final class StepHooks {
+
+        private final TimeAction expireCustomerHolds;
+        private final TimeAction expireAgencyHolds;
+        private final WindowAction processAgencyRequests;
+        private final WindowAction submitResults;
+
+        public StepHooks(
+                TimeAction expireCustomerHolds,
+                TimeAction expireAgencyHolds,
+                WindowAction processAgencyRequests,
+                WindowAction submitResults) {
+
+            this.expireCustomerHolds =
+                    Objects.requireNonNull(expireCustomerHolds);
+
+            this.expireAgencyHolds =
+                    Objects.requireNonNull(expireAgencyHolds);
+
+            this.processAgencyRequests =
+                    Objects.requireNonNull(processAgencyRequests);
+
+            this.submitResults =
+                    Objects.requireNonNull(submitResults);
+        }
+
+        public TimeAction expireCustomerHolds() {
+
+            return expireCustomerHolds;
+        }
+
+        public TimeAction expireAgencyHolds() {
+
+            return expireAgencyHolds;
+        }
+
+        public WindowAction processAgencyRequests() {
+
+            return processAgencyRequests;
+        }
+
+        public WindowAction submitResults() {
+
+            return submitResults;
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+
+            if (this == obj) {
+                return true;
+            }
+
+            if (!(obj instanceof StepHooks)) {
+                return false;
+            }
+
+            StepHooks other = (StepHooks) obj;
+
+            return Objects.equals(
+                        expireCustomerHolds,
+                        other.expireCustomerHolds)
+
+                    && Objects.equals(
+                        expireAgencyHolds,
+                        other.expireAgencyHolds)
+
+                    && Objects.equals(
+                        processAgencyRequests,
+                        other.processAgencyRequests)
+
+                    && Objects.equals(
+                        submitResults,
+                        other.submitResults);
+        }
+
+        @Override
+        public int hashCode() {
+
+            return Objects.hash(
+                    expireCustomerHolds,
+                    expireAgencyHolds,
+                    processAgencyRequests,
+                    submitResults);
+        }
+
+        @Override
+        public String toString() {
+
+            return "StepHooks[expireCustomerHolds="
+                    + expireCustomerHolds
+                    + ", expireAgencyHolds="
+                    + expireAgencyHolds
+                    + ", processAgencyRequests="
+                    + processAgencyRequests
+                    + ", submitResults="
+                    + submitResults + "]";
+        }
+
+        public static StepHooks offline() {
+
+            return new StepHooks(
+                    now -> {},
+                    now -> {},
+                    (from, to) -> {},
+                    (from, to) -> {});
+        }
+    }
+
+    private StepHooks hooks = StepHooks.offline();
+
+    /*
+     * Αποτελέσματα για την ενημέρωση της GUI.
+     */
+
+    public static final class SailingChange {
+
+        private final String sailingId;
+        private final SailingStatus before;
+        private final SailingStatus after;
+        private final LocalDateTime estimatedDeparture;
+        private final boolean cancelled;
+        private final boolean weatherChanged;
+        private final boolean warning;
+        private final boolean freeCancellationAllowed;
+
+        public SailingChange(
+                String sailingId,
+                SailingStatus before,
+                SailingStatus after,
+                LocalDateTime estimatedDeparture,
+                boolean cancelled,
+                boolean weatherChanged,
+                boolean warning,
+                boolean freeCancellationAllowed) {
+
+            this.sailingId = sailingId;
+            this.before = before;
+            this.after = after;
+            this.estimatedDeparture = estimatedDeparture;
+            this.cancelled = cancelled;
+            this.weatherChanged = weatherChanged;
+            this.warning = warning;
+            this.freeCancellationAllowed =
+                    freeCancellationAllowed;
+        }
+
+        public String sailingId() {
+
+            return sailingId;
+        }
+
+        public SailingStatus before() {
+
+            return before;
+        }
+
+        public SailingStatus after() {
+
+            return after;
+        }
+
+        public LocalDateTime estimatedDeparture() {
+
+            return estimatedDeparture;
+        }
+
+        public boolean cancelled() {
+
+            return cancelled;
+        }
+
+        public boolean weatherChanged() {
+
+            return weatherChanged;
+        }
+
+        public boolean warning() {
+
+            return warning;
+        }
+
+        public boolean freeCancellationAllowed() {
+
+            return freeCancellationAllowed;
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+
+            if (this == obj) {
+                return true;
+            }
+
+            if (!(obj instanceof SailingChange)) {
+                return false;
+            }
+
+            SailingChange other = (SailingChange) obj;
+
+            return Objects.equals(sailingId, other.sailingId)
+                    && before == other.before
+                    && after == other.after
+                    && Objects.equals(
+                            estimatedDeparture,
+                            other.estimatedDeparture)
+                    && cancelled == other.cancelled
+                    && weatherChanged == other.weatherChanged
+                    && warning == other.warning
+                    && freeCancellationAllowed
+                            == other.freeCancellationAllowed;
+        }
+
+        @Override
+        public int hashCode() {
+
+            return Objects.hash(
+                    sailingId,
+                    before,
+                    after,
+                    estimatedDeparture,
+                    cancelled,
+                    weatherChanged,
+                    warning,
+                    freeCancellationAllowed);
+        }
+
+        @Override
+        public String toString() {
+
+            return "SailingChange[sailingId=" + sailingId
+                    + ", before=" + before
+                    + ", after=" + after
+                    + ", estimatedDeparture=" + estimatedDeparture
+                    + ", cancelled=" + cancelled
+                    + ", weatherChanged=" + weatherChanged
+                    + ", warning=" + warning
+                    + ", freeCancellationAllowed="
+                    + freeCancellationAllowed + "]";
+        }
+    }
+
+    public static final class StepResult {
+
+        private final LocalDateTime from;
+        private final LocalDateTime to;
+        private final int weatherReports;
+        private final List<SailingChange> changes;
+
+        public StepResult(
+                LocalDateTime from,
+                LocalDateTime to,
+                int weatherReports,
+                List<SailingChange> changes) {
+
+            this.from = from;
+            this.to = to;
+            this.weatherReports = weatherReports;
+            this.changes = List.copyOf(changes);
+        }
+
+        public LocalDateTime from() {
+
+            return from;
+        }
+
+        public LocalDateTime to() {
+
+            return to;
+        }
+
+        public int weatherReports() {
+
+            return weatherReports;
+        }
+
+        public List<SailingChange> changes() {
+
+            return changes;
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+
+            if (this == obj) {
+                return true;
+            }
+
+            if (!(obj instanceof StepResult)) {
+                return false;
+            }
+
+            StepResult other = (StepResult) obj;
+
+            return Objects.equals(from, other.from)
+                    && Objects.equals(to, other.to)
+                    && weatherReports == other.weatherReports
+                    && Objects.equals(changes, other.changes);
+        }
+
+        @Override
+        public int hashCode() {
+
+            return Objects.hash(
+                    from,
+                    to,
+                    weatherReports,
+                    changes);
+        }
+
+        @Override
+        public String toString() {
+
+            return "StepResult[from=" + from
+                    + ", to=" + to
+                    + ", weatherReports=" + weatherReports
+                    + ", changes=" + changes + "]";
+        }
+    }
+
+    /*
+     * Constructors για τα υπάρχοντα tests.
+     */
+
+    public SimulationEngine() {
+
+        this((from, to) -> List.of(), List.of());
+    }
+
+    public SimulationEngine(
+            WeatherService weatherService,
+            List<Sailing> sailings) {
+
+        this.weatherService =
+                Objects.requireNonNull(weatherService);
+
+        this.sailings = List.copyOf(sailings);
+    }
+
+    public SimulationEngine(
+            WeatherService weatherService) {
+
+        this(weatherService, List.of());
+
+        DAOFactory factory = DAOFactory.getDAOFactory();
+
+        this.sailingDAO = factory.getSailingDAO();
+    }
+
+    /*
+     * Constructor για τη σύνδεση όλων των ρόλων.
+     */
+
+    public SimulationEngine(
+            WeatherService weatherService,
+            StepHooks hooks,
+            PaymentController paymentController,
+            NotificationService notificationService) {
+
+        this(weatherService);
+
+        this.hooks = Objects.requireNonNull(hooks);
+
+        this.paymentController =
+                Objects.requireNonNull(paymentController);
+
+        this.notificationService =
+                Objects.requireNonNull(notificationService);
+    }
+
+    /*
+     * Listener για ενημέρωση του SimulationView.
+     */
+
+    public synchronized void attach(
+            SimulationObserver observer) {
+
+        Objects.requireNonNull(observer);
+
+        if (!observers.contains(observer)) {
+
+            observers.add(observer);
+        }
+    }
+
+    public synchronized void detach(
+            SimulationObserver observer) {
+
+        observers.remove(observer);
+    }
+
+    /**
+     * Συμβατότητα με το υπάρχον API της GUI και των tests.
+     */
+    public synchronized void setStepListener(
+            Consumer<StepResult> listener) {
+
+        Objects.requireNonNull(listener);
+
+        legacyObserver = new SimulationObserver() {
+
+            @Override
+            public void update(StepResult result) {
+
+                listener.accept(result);
+            }
+        };
+    }
+
+    private void notifyObservers(StepResult result) {
+
+        List<SimulationObserver> snapshot;
+
+        SimulationObserver listener;
+
+        synchronized (this) {
+
+            snapshot = new ArrayList<>(observers);
+
+            listener = legacyObserver;
+        }
+
+        if (listener != null) {
+
+            notifyObserver(listener, result);
+        }
+
+        for (SimulationObserver observer : snapshot) {
+
+            notifyObserver(observer, result);
+        }
+    }
+
+    private void notifyObserver(
+            SimulationObserver observer,
+            StepResult result) {
+
+        try {
+
+            observer.update(result);
+
+        } catch (RuntimeException e) {
+
+            System.err.println(
+                    "Step listener failed: "
+                    + e.getMessage());
+        }
+    }
+
+    public synchronized void start(
+            LocalDateTime from,
+            LocalDateTime to) {
+
+        if (stepInProgress) {
+
+            throw new IllegalStateException(
+                    "A step is already in progress.");
+        }
+
+        Objects.requireNonNull(from);
+        Objects.requireNonNull(to);
+
+        if (!from.isBefore(to)) {
+
+            throw new IllegalArgumentException(
+                    "End time must be after start time.");
+        }
+
+        Duration duration = Duration.between(from, to);
+
+        if (!duration.equals(
+                Duration.ofHours(duration.toHours()))) {
+
+            throw new IllegalArgumentException(
+                    "Simulation duration must be in whole hours.");
+        }
+
+        last = from;
+
+        end = to;
+
+        weatherPolicy.reset();
+
+        clock.set(from);
+
+        System.out.println("Simulation started: " + from);
+
+        System.out.println("Simulation ends: " + to);
+    }
+
+    public synchronized boolean hasNext() {
+
+        return last != null && last.isBefore(end);
+    }
+
+    public boolean step() {
+
+        LocalDateTime from;
+        LocalDateTime to;
+
+        // Μόνο ένα ωριαίο βήμα ανά engine,
+        // ακόμη και αν η GUI καλεί ταυτόχρονα.
+
+        synchronized (this) {
+
+            if (stepInProgress) {
+
+                throw new IllegalStateException(
+                        "A step is already in progress.");
+            }
+
+            if (last == null) {
+
+                throw new IllegalStateException(
+                        "Simulation has not been started.");
+            }
+
+            if (!hasNext()) {
+
+                return false;
+            }
+
+            from = last;
+
+            to = last.plus(STEP);
+
+            stepInProgress = true;
+        }
+
+        try {
+
+            StepResult result = processHour(from, to);
+
+            synchronized (this) {
+
+                clock.set(to);
+
+                last = to;
+            }
+
+            // Δεν κρατάμε το κλείδωμα όσο καλείται η GUI.
+
+            notifyObservers(result);
+
+            if (!hasNext()) {
+
+                System.out.println("Simulation completed.");
+            }
+
+            return true;
+
+        } finally {
+
+            synchronized (this) {
+
+                stepInProgress = false;
+            }
+        }
+    }
+
+    public void runToEnd() {
+
+        while (step()) {
+
+            // Επόμενο ωριαίο βήμα.
+        }
+    }
+
+    private StepResult processHour(
+            LocalDateTime from,
+            LocalDateTime to) {
+
+        System.out.println();
+
+        System.out.println(
+                "Processing: " + from + " -> " + to);
+
+        // 1. Ανάκτηση καιρού.
+
+        List<WeatherReport> reports;
+
+        try {
+
+            reports = List.copyOf(
+                    weatherService.fetch(from, to));
+
+        } catch (GatewayException e) {
+
+            throw new IllegalStateException(
+                    "Weather service failed. Step not completed.",
+                    e);
+        }
+
+        for (WeatherReport report : reports) {
+
+            if (!report.getReceivedAt().isAfter(from)
+                    || report.getReceivedAt().isAfter(to)) {
+
+                throw new IllegalStateException(
+                        "Weather report outside current step.");
+            }
+        }
+
+        registerWeatherReports(reports);
+
+        // 2. Λήξεις δεσμεύσεων.
+
+        try {
+
+            hooks.expireCustomerHolds().execute(to);
+
+            hooks.expireAgencyHolds().execute(to);
+
+            // 3. Νέα αιτήματα πρακτορείων.
+
+            hooks.processAgencyRequests()
+                    .execute(from, to);
+
+        } catch (Exception e) {
+
+            throw new IllegalStateException(
+                    "Booking or agency processing failed.", e);
+        }
+
+        // 4. Μεταβάσεις δρομολογίων.
+
+        List<Sailing> currentSailings;
+
+        if (sailingDAO != null) {
+
+            currentSailings = sailingDAO.loadSailings();
+
+        } else {
+
+            currentSailings = sailings;
+        }
+
+        List<SailingChange> changes = new ArrayList<>();
+
+        List<StepCommand> pendingActions = new ArrayList<>();
+
+        for (Sailing sailing : currentSailings) {
+
+            SailingStatus previousStatus =
+                    sailing.getStatus();
+
+            List<Booking> activeBookings = new ArrayList<>();
+
+            for (Booking booking : sailing.getBookings()) {
+
+                if (booking.holdsCapacity()) {
+
+                    activeBookings.add(booking);
+                }
+            }
+
+            WeatherPolicyEngine.Result result =
+                    weatherPolicy.evaluate(sailing, to);
+
+            if (result.cancelledNow()) {
+
+                System.out.println(
+                        "CANCELLED: " + sailing.getId());
+
+                pendingActions.add(
+                        new CancellationCommand(
+                                sailing,
+                                activeBookings));
+
+            } else {
+
+                checkInController.update(sailing, to);
+
+                if (result.sailingChanged()) {
+
+                    NotificationType type;
+
+                    if (sailing.getStatus()
+                            == SailingStatus.DELAYED) {
+
+                        type = NotificationType.DELAY;
+
+                    } else {
+
+                        type = NotificationType.TIME_CHANGE;
+                    }
+
+                    String message =
+                            "Sailing " + sailing.getId()
+                            + " estimated departure: "
+                            + sailing.getEstimatedDeparture();
+
+                    pendingActions.add(
+                            new NotificationCommand(
+                                    type,
+                                    sailing,
+                                    activeBookings,
+                                    message,
+                                    true));
+                }
+
+                if (result.warning()) {
+
+                    pendingActions.add(
+                            new NotificationCommand(
+                                    NotificationType.DISRUPTION_WARNING,
+                                    sailing,
+                                    activeBookings,
+                                    "Possible weather disruption for "
+                                    + sailing.getId(),
+                                    true));
+                }
+
+                if (previousStatus
+                            != SailingStatus.CHECK_IN_OPEN
+
+                        && sailing.getStatus()
+                            == SailingStatus.CHECK_IN_OPEN) {
+
+                    List<Booking> paidBookings =
+                            new ArrayList<>();
+
+                    for (Booking booking : activeBookings) {
+
+                        if (booking.getStatus()
+                                == BookingStatus.PAID) {
+
+                            paidBookings.add(booking);
+                        }
+                    }
+
+                    pendingActions.add(
+                            new NotificationCommand(
+                                    NotificationType.CHECK_IN_REMINDER,
+                                    sailing,
+                                    paidBookings,
+                                    "Check-in is open for "
+                                    + sailing.getId(),
+                                    false));
+                }
+            }
+
+            if (result.sailingChanged()) {
+
+                System.out.println(
+                        "Weather change: "
+                        + sailing.getId()
+                        + " | Departure: "
+                        + sailing.getEstimatedDeparture());
+            }
+
+            if (result.warning()) {
+
+                System.out.println(
+                        "Weather warning: "
+                        + sailing.getId());
+            }
+
+            if (result.freeCancellationAllowed()) {
+
+                System.out.println(
+                        "Full refund allowed: "
+                        + sailing.getId());
+            }
+
+            if (previousStatus != sailing.getStatus()) {
+
+                System.out.println(
+                        "State change: "
+                        + sailing.getId()
+                        + " | " + previousStatus
+                        + " -> " + sailing.getStatus());
+            }
+
+            if (sailingDAO != null) {
+
+                sailingDAO.storeSailing(sailing);
+
+                if (previousStatus != sailing.getStatus()) {
+
+                    for (Booking booking : sailing.getBookings()) {
+
+                        DAOFactory.getDAOFactory()
+                                .getBookingDAO()
+                                .storeBooking(booking);
+                    }
+                }
+            }
+
+            changes.add(new SailingChange(
+                    sailing.getId(),
+                    previousStatus,
+                    sailing.getStatus(),
+                    sailing.getEstimatedDeparture(),
+                    result.cancelledNow(),
+                    result.sailingChanged(),
+                    result.warning(),
+                    result.freeCancellationAllowed()));
+        }
+
+        // 5. Επιστροφές χρημάτων και ειδοποιήσεις.
+
+        for (StepCommand action : pendingActions) {
+
+            action.execute();
+        }
+
+        // 6. Αποστολή εκκρεμών αποτελεσμάτων.
+
+        try {
+
+            hooks.submitResults().execute(from, to);
+
+        } catch (Exception e) {
+
+            throw new IllegalStateException(
+                    "Result submission failed.", e);
+        }
+
+        return new StepResult(
+                from,
+                to,
+                reports.size(),
+                changes);
+    }
+
+    /**
+     * Συγκεκριμένη εντολή για ακύρωση
+     * και επιστροφή χρημάτων.
+     */
+    private final class CancellationCommand
+            implements StepCommand {
+
+        private final Sailing sailing;
+        private final List<Booking> bookings;
+
+        private CancellationCommand(
+                Sailing sailing,
+                List<Booking> bookings) {
+
+            this.sailing = sailing;
+
+            this.bookings = new ArrayList<>(bookings);
+        }
+
+        @Override
+        public void execute() {
+
+            if (paymentController != null) {
+
+                paymentController.refundAll(sailing);
+            }
+
+            notifySailing(
+                    NotificationType.CANCELLATION,
+                    sailing,
+                    bookings,
+                    "Sailing " + sailing.getId()
+                    + " cancelled due to weather.",
+                    true);
+        }
+    }
+
+    /**
+     * Συγκεκριμένη εντολή για την αποστολή ειδοποίησης.
+     */
+    private final class NotificationCommand
+            implements StepCommand {
+
+        private final NotificationType type;
+        private final Sailing sailing;
+        private final List<Booking> bookings;
+        private final String message;
+        private final boolean notifyAgencies;
+
+        private NotificationCommand(
+                NotificationType type,
+                Sailing sailing,
+                List<Booking> bookings,
+                String message,
+                boolean notifyAgencies) {
+
+            this.type = type;
+
+            this.sailing = sailing;
+
+            this.bookings = new ArrayList<>(bookings);
+
+            this.message = message;
+
+            this.notifyAgencies = notifyAgencies;
+        }
+
+        @Override
+        public void execute() {
+
+            notifySailing(
+                    type,
+                    sailing,
+                    bookings,
+                    message,
+                    notifyAgencies);
+        }
+    }
+
+    private void notifySailing(
+            NotificationType type,
+            Sailing sailing,
+            List<Booking> bookings,
+            String message,
+            boolean notifyAgencies) {
+
+        if (notificationService == null) {
+
+            return;
+        }
+
+        for (Booking booking : bookings) {
+
+            if (booking.getCustomer() != null) {
+
+                notificationService.notify(
+                        type,
+                        booking,
+                        message);
+            }
+        }
+
+        if (notifyAgencies) {
+
+            notificationService.notifyAgencies(
+                    type,
+                    sailing,
+                    message);
+        }
+    }
+
+    /*
+     * Καταχώρηση και αντικατάσταση δελτίων.
+     */
+
+    private void registerWeatherReports(
+            List<WeatherReport> reports) {
+
+        List<WeatherReport> orderedReports =
+                new ArrayList<>(reports);
+
+        Collections.sort(
+                orderedReports,
+                new Comparator<WeatherReport>() {
+
+                    @Override
+                    public int compare(
+                            WeatherReport first,
+                            WeatherReport second) {
+
+                        return first.getReceivedAt()
+                                .compareTo(second.getReceivedAt());
+                    }
+                });
+
+        for (WeatherReport report : orderedReports) {
+
+            Port port = report.getPort();
+
+            List<String> seen = seenBulletins.get(port);
+
+            if (seen == null) {
+
+                seen = new ArrayList<>();
+
+                seenBulletins.put(port, seen);
+            }
+
+            if (seen.contains(report.getBulletinId())) {
+
+                continue;
+            }
+
+            boolean added = port.addWeatherReport(report);
+
+            if (report instanceof WeatherBulletin) {
+
+                WeatherBulletin bulletin =
+                        (WeatherBulletin) report;
+
+                String oldId = bulletin.getSupersedes();
+
+                if (oldId != null) {
+
+                    port.removeWeatherReport(oldId);
+
+                    if (!seen.contains(oldId)) {
+
+                        seen.add(oldId);
+                    }
+
+                    System.out.println(
+                            "Superseded bulletin: " + oldId);
+                }
+            }
+
+            if (sailingDAO != null) {
+
+                DAOFactory.getDAOFactory()
+                        .getPortDAO()
+                        .storePort(port);
+            }
+
+            seen.add(report.getBulletinId());
+
+            if (added) {
+
+                System.out.println(
+                        "Weather report: "
+                        + report.getBulletinId()
+                        + " | Port: " + port.getCode());
+            }
+        }
+    }
 }
