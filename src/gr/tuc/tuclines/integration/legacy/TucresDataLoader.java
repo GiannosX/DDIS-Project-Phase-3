@@ -109,6 +109,7 @@ public class TucresDataLoader {
         Ship ship = findShip(r.get("PLOIO"));
         if (r.get("KATIGORIA").startsWith("ΚΑΜΠΙΝΑ")) {
             ship.addCabin(r.get("ARITHMOS"), Integer.parseInt(r.get("KLINES")));
+            dao.getShipDAO().storeShip(ship);
         }
         // seat rows: seats are counted in PLOIA.DAT (THESEIS), the model has no seat objects
     }
@@ -150,6 +151,8 @@ public class TucresDataLoader {
         Fare fare = new Fare(TucresParser.category(r.get("KATIGORIA")), season, TucresParser.decimal(r.get("TIMI_EUR")));
         route.setFare(fare);
         back.setFare(new Fare(fare.getCategory(), fare.getSeason(), fare.getPrice()));
+        dao.getRouteDAO().storeRoute(route);
+        dao.getRouteDAO().storeRoute(back);
     }
 
     // KOD;GRAMMI;KATEYTHYNSI;PLOIO;ANAXORISI;IMERES_DTTPPSK;APO;EOS

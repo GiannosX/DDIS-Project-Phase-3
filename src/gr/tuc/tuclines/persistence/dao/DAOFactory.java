@@ -1,7 +1,7 @@
 package gr.tuc.tuclines.persistence.dao;
 
 /**
- * [Lab 6 — Abstract Factory] AbstractFactory: counterpart of {@code lab.af.dao.dao.DAOFactory}.
+ * [Lab 7 — Abstract Factory] AbstractFactory: counterpart of {@code lab.af.dao.dao.DAOFactory}.
  * One abstract getXxxDAO() per entity, like getRecipeDAO() and getOtherEntityDAO() on slide 20.
  * <p>
  * Clients use it like the lab's {@code RecipeManager}:
@@ -12,11 +12,21 @@ package gr.tuc.tuclines.persistence.dao;
  */
 public abstract class DAOFactory {
 
-    // [Lab 6 — Abstract Factory] like the lab's ENV ("FS" / "NET")
-    private static final String ENV = "MEMORY";
+    // [Lab 7 — Abstract Factory] like the lab's ENV ("FS" / "NET"): which family of DAOs is used
+    private static String env = "MEMORY";
+
+    /**
+     * Chooses the family: "FS" (text files) or "MEMORY". The App calls it once, before anything
+     * asks for a DAO. The tests do not call it, so they run in memory and write no files.
+     */
+    public static void setEnvironment(String environment) {
+        env = environment;
+    }
 
     public static DAOFactory getDAOFactory() {
-        if (ENV.equalsIgnoreCase("MEMORY")) {
+        if (env.equalsIgnoreCase("FS")) {
+            return new FsDAOFactory();
+        } else if (env.equalsIgnoreCase("MEMORY")) {
             return new InMemoryDAOFactory();
         } else {
             throw new RuntimeException("Unknown Factory Type");
@@ -38,5 +48,10 @@ public abstract class DAOFactory {
     public abstract RouteDAO getRouteDAO();
 
     public abstract SailingTemplateDAO getSailingTemplateDAO();
+
+    public abstract SettingsDAO getSettingsDAO();
+
+    /** Deletes all the data of the family, to start again from the legacy files. */
+    public abstract void clear();
 
 }

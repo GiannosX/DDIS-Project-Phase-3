@@ -4,6 +4,7 @@ import java.awt.Font;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Properties;
@@ -26,12 +27,15 @@ import gr.tuc.tuclines.integration.payment.FakePaymentProvider;
 import gr.tuc.tuclines.integration.weather.HnmsAdapter;
 import gr.tuc.tuclines.integration.weather.MeteoSubAdapter;
 import gr.tuc.tuclines.integration.weather.WeatherService;
+import gr.tuc.tuclines.model.policy.SystemSettings;
+import gr.tuc.tuclines.persistence.dao.DAOFactory;
 import gr.tuc.tuclines.view.MainFrame;
 
 /**
  * Σημείο εκκίνησης: εδώ συνδέονται όλα.
  * <ol>
- *   <li>Ρυθμίσεις και φόρτωση των αρχείων του παλιού προγράμματος στα DAO (NFR-10).</li>
+ *   <li>Ρυθμίσεις, και δεδομένα στα DAO: τα αποθηκευμένα της προηγούμενης φοράς ή, σε νέα αρχή,
+ *       τα αρχεία του παλιού προγράμματος (NFR-10).</li>
  *   <li>Οι controllers, πίσω από το {@link ControllerFacade}.</li>
  *   <li>Το παράθυρο ({@link MainFrame}) και ο {@link AppController}, στο Swing thread.</li>
  * </ol>
@@ -39,6 +43,7 @@ import gr.tuc.tuclines.view.MainFrame;
 public class App {
 
     private static final String CONFIG = "config/app.properties";
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     public static void main(String[] args) {
         Properties cfg = new Properties();
@@ -54,16 +59,15 @@ public class App {
                 Integer.parseInt(cfg.getProperty("timeout.seconds", "5")),
                 Integer.parseInt(cfg.getProperty("retry.maxAttempts", "3")));
 
-        JWindow loading = showLoading();
-
-        // Role 1 (NFR-10): fill the DAOs once from the legacy files, before anything else uses them.
-        TucresDataLoader importer = new TucresDataLoader();
-        importer.run(gateway);
-        for (String line : importer.getSummary()) {
-            System.out.println(line);
-        }
-        for (String line : importer.getLog()) {
-            System.out.println(line);
+        // [Lab 7 — Abstract Factory] Η εφαρμογή χρησιμοποιεί την οικογένεια των αρχείων (data/db).
+        // Οι controllers δεν αλλάζουν: ζητούν τα DAO από την ίδια DAOFactory.
+        DAOFactory.setEnvironment("FS");
+        boolean resume = askResume();
+        JWindow loading = showLoading(resume
+                ? "TUC Lines: φόρτωση των αποθηκευμένων δεδομένων…"
+                : "TUC Lines: φόρτωση δεδομένων από τον διακομιστή…");
+        if (!resume) {
+            importLegacyFiles(gateway);
         }
 
         // Ο πάροχος καιρού αλλάζει από τις ρυθμίσεις, χωρίς αλλαγή κώδικα (NFR-11).
@@ -73,7 +77,11 @@ public class App {
         NotificationService notifications = new NotificationService();
         ControllerFacade facade = new ControllerFacade(notifications, new FakePaymentProvider(),
                 new MockAgencyService(gateway), weather);
-        useTeamScenario(gateway, facade);
+        if (resume) {
+            facade.resume();
+        } else {
+            useTeamScenario(gateway, facade);
+        }
         DemoData.load(facade);
 
         SwingUtilities.invokeLater(() -> {
@@ -87,6 +95,38 @@ public class App {
                         + "Ελέγξτε τη σύνδεση και ανοίξτε ξανά την εφαρμογή.");
             }
         });
+    }
+
+    /**
+     * Αν υπάρχουν δεδομένα από την προηγούμενη φορά, ο χρήστης διαλέγει αν θα συνεχίσει από εκεί.
+     * Αν κλείσει το παράθυρο χωρίς να διαλέξει, συνεχίζει, ώστε να μη διαγραφεί τίποτα κατά λάθος.
+     */
+    private static boolean askResume() {
+        DAOFactory dao = DAOFactory.getDAOFactory();
+        SystemSettings saved = dao.getSettingsDAO().loadSettings();
+        if (saved == null || dao.getPortDAO().loadPorts().isEmpty()) {
+            return false;
+        }
+        Object[] options = {"Συνέχεια", "Νέα αρχή"};
+        int answer = JOptionPane.showOptionDialog(null,
+                "Υπάρχουν αποθηκευμένα δεδομένα έως " + saved.getCurrentTime().format(TIME) + ".\n\n"
+                        + "Η «Νέα αρχή» διαγράφει τις αποθηκευμένες κρατήσεις και τους λογαριασμούς\n"
+                        + "και φορτώνει ξανά τα αρχεία του παλιού προγράμματος.",
+                "TUC Lines", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
+        return answer != 1;
+    }
+
+    /** Role 1 (NFR-10): fill the DAOs once from the legacy files, before anything else uses them. */
+    private static void importLegacyFiles(NetDataManager gateway) {
+        DAOFactory.getDAOFactory().clear();
+        TucresDataLoader importer = new TucresDataLoader();
+        importer.run(gateway);
+        for (String line : importer.getSummary()) {
+            System.out.println(line);
+        }
+        for (String line : importer.getLog()) {
+            System.out.println(line);
+        }
     }
 
     /**
@@ -109,9 +149,9 @@ public class App {
         facade.setSimulationPeriod(start, start.plusDays(days));
     }
 
-    /** Η φόρτωση από το δίκτυο κρατά μερικά δευτερόλεπτα: φαίνεται ότι η εφαρμογή ξεκίνησε. */
-    private static JWindow showLoading() {
-        JLabel label = new JLabel("TUC Lines: φόρτωση δεδομένων από τον διακομιστή…");
+    /** Η φόρτωση κρατά μερικά δευτερόλεπτα: φαίνεται ότι η εφαρμογή ξεκίνησε. */
+    private static JWindow showLoading(String text) {
+        JLabel label = new JLabel(text);
         label.setFont(label.getFont().deriveFont(Font.BOLD, 16f));
         label.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(label.getForeground()),

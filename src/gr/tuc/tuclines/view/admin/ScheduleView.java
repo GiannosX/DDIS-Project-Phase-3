@@ -95,9 +95,10 @@ public class ScheduleView extends JPanel {
         refresh = Ui.button("Ανανέωση", "RefreshSchedule");
 
         history = new JComboBox<>();
-        history.setPrototypeDisplayValue("--> departure of T000-00000000 = 0000-00-00T00:00");
-        undo = Ui.button("Αναίρεση", "UndoChanges");
-        undo.setToolTipText("Αναιρεί την επιλεγμένη αλλαγή και όσες έγιναν μετά από αυτήν");
+        history.setPrototypeDisplayValue("Χωρητικότητα του ΠΛΟ → [0000, 0000, 000, 000, 00]");
+        history.addItemListener(e -> enableUndo());
+        undo = Ui.button("Επιστροφή εδώ", "UndoChanges");
+        undo.setToolTipText("Αναιρεί όσες αλλαγές έγιναν μετά από την επιλεγμένη");
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
         actions.add(new JLabel("Νέα ώρα (ηη/μμ/εεεε ωω:λλ):"));
@@ -156,12 +157,19 @@ public class ScheduleView extends JPanel {
         sorter.setRowFilter(text.isEmpty() ? null : RowFilter.regexFilter("(?i)" + Pattern.quote(text), 0, 1, 2, 4));
     }
 
-    /** [Lab 10 — Command] Οι αλλαγές που αναιρούνται, με επιλεγμένη τη νεότερη. */
+    /**
+     * [Lab 10 — Command] Οι αλλαγές, με επιλεγμένη τη νεότερη, όπως στο JComboBox του SwingCalculator.
+     * Στη θέση 0 είναι πάντα η αρχική κατάσταση.
+     */
     public void showHistory(List<String> changes) {
         history.setModel(new DefaultComboBoxModel<>(changes.toArray(new String[0])));
         history.setSelectedIndex(changes.size() - 1);
-        history.setEnabled(!changes.isEmpty());
-        undo.setEnabled(!changes.isEmpty());
+        enableUndo();
+    }
+
+    /** Αναίρεση γίνεται μόνο αν υπάρχουν αλλαγές μετά από την επιλεγμένη. */
+    private void enableUndo() {
+        undo.setEnabled(history.getSelectedIndex() < history.getItemCount() - 1);
     }
 
     /** @return η θέση της επιλεγμένης αλλαγής στο ιστορικό, ή -1 */

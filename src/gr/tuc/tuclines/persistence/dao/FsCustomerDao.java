@@ -1,0 +1,98 @@
+package gr.tuc.tuclines.persistence.dao;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import gr.tuc.tuclines.model.finance.PaymentMethod;
+import gr.tuc.tuclines.model.finance.PaymentType;
+import gr.tuc.tuclines.model.notification.NotificationChannel;
+import gr.tuc.tuclines.model.users.Customer;
+
+/**
+ * [Lab 7 — DAO] File implementation, like {@code FsRecipeDao}: a customer, the stored payment
+ * methods and the message history. The personal data are encrypted, the password is already a
+ * salted hash (NFR-08), and the name of the file does not show the email.
+ */
+public class FsCustomerDao extends FsDao<Customer> implements CustomerDAO {
+
+    private final SailingDAO sailingDAO;
+
+    public FsCustomerDao(FsFolder<Customer> folder, SailingDAO sailingDAO) {
+        super(folder);
+        this.sailingDAO = sailingDAO;
+    }
+
+    @Override
+    public List<Customer> loadCustomers() {
+        return loadAll();
+    }
+
+    @Override
+    public Customer loadCustomer(String email) {
+        return load(email.toLowerCase());   // the Customer keeps the email in lower case
+    }
+
+    @Override
+    public boolean storeCustomer(Customer customer) {
+        return store(customer);
+    }
+
+    @Override
+    public boolean deleteCustomer(String email) {
+        return delete(email.toLowerCase());
+    }
+
+    @Override
+    protected String entity() {
+        return "Customer";
+    }
+
+    @Override
+    protected String keyOf(Customer customer) {
+        return customer.getEmail();
+    }
+
+    @Override
+    protected String fileName(String email) {
+        return PersonalData.fingerprint(email) + ".json";
+    }
+
+    @Override
+    protected Map<String, Object> marshal(Customer c) {
+        Map<String, Object> f = new LinkedHashMap<String, Object>();
+        f.put("code", PersonalData.fingerprint(c.getEmail()));
+        f.put("fullName", PersonalData.encrypt(c.getFullName()));
+        f.put("email", PersonalData.encrypt(c.getEmail()));
+        f.put("mobile", PersonalData.encrypt(c.getMobile()));
+        f.put("passwordHash", c.getPasswordHash());
+        f.put("notificationChannel", c.getNotificationChannel().name());
+        List<Object> methods = new ArrayList<Object>();
+        for (PaymentMethod m : c.getPaymentMethods()) {
+            Map<String, Object> method = new LinkedHashMap<String, Object>();
+            method.put("type", m.getType().name());
+            method.put("details", PersonalData.encrypt(m.getDetails()));
+            methods.add(method);
+        }
+        f.put("paymentMethods", methods);
+        f.put("notifications", FsHistory.marshalNotifications(c.getNotifications()));
+        return f;
+    }
+
+    @Override
+    protected Customer unMarshal(Map<String, Object> f) {
+        String hash = text(f, "passwordHash");
+        // the constructor asks for a password: the real hash replaces it in the next line
+        Customer customer = new Customer(PersonalData.decrypt(text(f, "fullName")),
+                PersonalData.decrypt(text(f, "email")), hash, PersonalData.decrypt(text(f, "mobile")),
+                NotificationChannel.valueOf(text(f, "notificationChannel")));
+        customer.restorePasswordHash(hash);
+        for (Map<String, Object> method : list(f, "paymentMethods")) {
+            customer.addPaymentMethod(new PaymentMethod(PaymentType.valueOf(text(method, "type")),
+                    PersonalData.decrypt(text(method, "details"))));
+        }
+        FsHistory.unMarshalNotifications(list(f, "notifications"), sailingDAO, customer, null);
+        return customer;
+    }
+}

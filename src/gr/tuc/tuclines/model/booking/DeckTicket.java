@@ -1,6 +1,6 @@
 package gr.tuc.tuclines.model.booking;
 
-/** [Lab 5 — Factory] Deck ticket: the deck fare of the route. Created only by {@link TicketFactory}. */
+/** [Lab 6 — Factory] Deck ticket: the deck fare of the route. Created only by {@link TicketFactory}. */
 public class DeckTicket extends Ticket {
 
     public DeckTicket(String number, Passenger passenger) {

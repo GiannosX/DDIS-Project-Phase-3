@@ -24,8 +24,11 @@ public class SimulationView extends JPanel {
 
     private static final long serialVersionUID = 1L;
 
+    private static final String PAUSE = "Παύση";
+    private static final String RESUME = "Συνέχεια";
+
     JTextField from, to;
-    JButton runButton, stepButton, stopButton, clearButton;
+    JButton runButton, stepButton, pauseButton, stopButton, clearButton;
     JLabel clock;
     JProgressBar progress;
     JTextArea log;
@@ -38,6 +41,8 @@ public class SimulationView extends JPanel {
         to = new JTextField(14);
         runButton = Ui.button("▶ Εκτέλεση", "SimRun");
         stepButton = Ui.button("Ένα βήμα (1 ώρα)", "SimStep");
+        pauseButton = Ui.button(PAUSE, "SimPause");
+        pauseButton.setEnabled(false);
         stopButton = Ui.button("■ Διακοπή", "SimStop");
         stopButton.setEnabled(false);
         clearButton = Ui.button("Καθαρισμός", "SimClear");
@@ -53,6 +58,7 @@ public class SimulationView extends JPanel {
         form.add(to);
         form.add(runButton);
         form.add(stepButton);
+        form.add(pauseButton);
         form.add(stopButton);
         form.add(clearButton);
 
@@ -86,13 +92,24 @@ public class SimulationView extends JPanel {
         return to.getText();
     }
 
-    /** Ενώ τρέχει ο SwingWorker επιτρέπεται μόνο η «Διακοπή». */
+    /** Ενώ τρέχει ο SwingWorker επιτρέπονται μόνο η «Παύση» και η «Διακοπή». */
     public void setRunning(boolean running) {
         runButton.setEnabled(!running);
         stepButton.setEnabled(!running);
+        pauseButton.setEnabled(running);
+        setPaused(false);
         stopButton.setEnabled(running);
         from.setEnabled(!running);
         to.setEnabled(!running);
+    }
+
+    /** Το ίδιο κουμπί κάνει παύση και συνέχεια. */
+    public void setPaused(boolean paused) {
+        pauseButton.setText(paused ? RESUME : PAUSE);
+    }
+
+    public boolean isPaused() {
+        return RESUME.equals(pauseButton.getText());
     }
 
     public void showClock(LocalDateTime now, int stepsDone, int stepsTotal) {
@@ -122,6 +139,7 @@ public class SimulationView extends JPanel {
     public void addButtonObserver(ActionListener listener) {
         runButton.addActionListener(listener);
         stepButton.addActionListener(listener);
+        pauseButton.addActionListener(listener);
         stopButton.addActionListener(listener);
         clearButton.addActionListener(listener);
     }

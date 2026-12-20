@@ -7,7 +7,7 @@ import java.util.Map;
 import gr.tuc.tuclines.model.schedule.Route;
 
 /**
- * [Lab 6 — DAO] In-memory implementation: counterpart of {@code lab.af.dao.dao.FsRecipeDao}.
+ * [Lab 7 — DAO] In-memory implementation: counterpart of {@code lab.af.dao.dao.FsRecipeDao}.
  * Receives its DataSource (the {@code Map}) from {@link InMemoryDAOFactory}, just as
  * {@code FsRecipeDao} receives the {@code recipes} folder from {@code FsDAOFactory}.
  */

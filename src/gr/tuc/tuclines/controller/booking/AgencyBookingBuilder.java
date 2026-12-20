@@ -1,6 +1,8 @@
 package gr.tuc.tuclines.controller.booking;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 
 import gr.tuc.tuclines.model.agency.Agency;
@@ -20,7 +22,7 @@ public class AgencyBookingBuilder extends BookingBuilder {
 
     private Agency agency;
     private String agencyRef;
-    private final Map<SeatCategory, Integer> seats = new EnumMap<>(SeatCategory.class);
+    private final List<Map.Entry<SeatCategory, Integer>> seats = new ArrayList<>();
     private final Map<VehicleType, Integer> vehicleSpaces = new EnumMap<>(VehicleType.class);
 
     public AgencyBookingBuilder forAgency(Agency agency, String agencyRef) {
@@ -31,7 +33,7 @@ public class AgencyBookingBuilder extends BookingBuilder {
 
     /** Holds {@code quantity} units of an accommodation category (cabins count as one unit each). */
     public AgencyBookingBuilder reserve(SeatCategory category, int quantity) {
-        seats.merge(category, quantity, Integer::sum);
+        seats.add(Map.entry(category, quantity));
         return this;
     }
 
@@ -53,7 +55,7 @@ public class AgencyBookingBuilder extends BookingBuilder {
         }
         Booking booking = Booking.forAgency(bookingCode(), sailing, agency, agencyRef, timestamp());
         try {
-            for (Map.Entry<SeatCategory, Integer> e : seats.entrySet()) {
+            for (Map.Entry<SeatCategory, Integer> e : seats) {
                 booking.reserve(e.getKey(), e.getValue());
             }
             for (Map.Entry<VehicleType, Integer> e : vehicleSpaces.entrySet()) {

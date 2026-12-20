@@ -52,6 +52,11 @@ public class Vehicle {
         boarded = true;
     }
 
+    /** [Lab 7 — DAO] Used only by the FsBookingDao: the boarding as it was stored. */
+    public void restore(boolean boarded) {
+        this.boarded = boarded;
+    }
+
     void attachTo(Booking booking) {
         if (this.booking != null && this.booking != booking) {
             throw new IllegalStateException("The vehicle already belongs to another booking");

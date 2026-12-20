@@ -16,7 +16,7 @@ import gr.tuc.tuclines.persistence.dao.SailingDAO;
 
 /**
  * [Lab 8 — CoR ConcreteHandler] Υπάρχει διαθεσιμότητα στις κατηγορίες του αιτήματος; (NFR-07, BR-03)
- * [Lab 6 — DAO] Ανακτά το δρομολόγιο μέσω {@link SailingDAO}.
+ * [Lab 7 — DAO] Ανακτά το δρομολόγιο μέσω {@link SailingDAO}.
  */
 public class AvailabilityCheck extends BaseCheck {
 

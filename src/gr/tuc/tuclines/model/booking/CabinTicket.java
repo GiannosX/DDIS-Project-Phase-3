@@ -2,7 +2,7 @@ package gr.tuc.tuclines.model.booking;
 
 import gr.tuc.tuclines.model.fleet.Cabin;
 
-/** [Lab 5 — Factory] Ticket of a passenger in a cabin with 2 or 4 beds (FR-BK-08). Created only by {@link TicketFactory}. */
+/** [Lab 6 — Factory] Ticket of a passenger in a cabin with 2 or 4 beds (FR-BK-08). Created only by {@link TicketFactory}. */
 public class CabinTicket extends Ticket {
 
     private final int beds;

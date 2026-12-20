@@ -1,11 +1,13 @@
 package gr.tuc.tuclines.controller.gui;
 
+import java.io.File;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 import gr.tuc.tuclines.controller.notification.NotificationService;
 import gr.tuc.tuclines.integration.agency.AgencyService;
@@ -86,6 +88,7 @@ public class ControllerFacadeTest {
         dao.getRouteDAO().storeRoute(route);
         SailingTemplate template = new SailingTemplate("T203", route, ely, LocalTime.of(21, 0), "1111111",
                 LocalDate.of(2026, 11, 25), LocalDate.of(2026, 12, 20));
+        dao.getSailingTemplateDAO().storeSailingTemplate(template);
         for (Sailing s : template.generateSailings(template.getValidFrom(), template.getValidTo())) {
             dao.getSailingDAO().storeSailing(s);
         }
@@ -165,10 +168,37 @@ public class ControllerFacadeTest {
         check("small ship rejected for booked sailing", !facade.changeSailingShip(dec1, small));
         check("ship changed", facade.changeSailingShip(dec3, small) && dec3.getShip() == small);
         facade.changeSailingTime(dec3, oldTime.plusMinutes(30));
-        check("two changes in the history", facade.changeHistory().size() == 2);
+        check("the initial state and two changes in the history", facade.changeHistory().size() == 3);
+        facade.undoChanges(1);
+        check("undo after the first change: the time is back, the ship stays",
+                dec3.getEstimatedDeparture().equals(oldTime) && dec3.getShip() == small
+                && facade.changeHistory().size() == 2);
+        fails("nothing after the last change", null, () -> facade.undoChanges(1));
         facade.undoChanges(0);
-        check("undo restores time and ship", dec3.getEstimatedDeparture().equals(oldTime) && dec3.getShip() == ely
-                && facade.changeHistory().isEmpty());
+        check("undo after position 0: only the initial state is left", dec3.getShip() == ely
+                && facade.changeHistory().equals(List.of("Αρχική κατάσταση")));
+
+        // ---- Διαχειριστής: χωρητικότητα, ναύλοι, νέα δρομολόγια ----
+        facade.changeCapacity(ely, 100, 60, 10, 5, 2);
+        facade.changeFare(route, FareCategory.SEAT, Season.LOW, 50);
+        check("new capacity and fare", dec3.availableSeats(SeatCategory.SEAT) == 60
+                && route.findFare(FareCategory.SEAT, Season.LOW).getPrice() == 50);
+        check("an issued ticket keeps its price", b1.getTickets().get(0).getFare() == 44);
+        fails("capacity below the bookings", null, () -> facade.changeCapacity(ely, 100, 1, 10, 5, 2));
+        fails("negative fare", null, () -> facade.changeFare(route, FareCategory.SEAT, Season.LOW, -1));
+        facade.undoChanges(0);
+        check("undo restores capacity and fare", ely.getNumberedSeats() == 50
+                && route.findFare(FareCategory.SEAT, Season.LOW).getPrice() == 44);
+        check("sailings from a copy of the template", facade.createSailings(template, "t205", LocalTime.of(9, 30),
+                LocalDate.of(2026, 12, 21), LocalDate.of(2026, 12, 23)) == 3);
+        check("the new sailing can be found", only(facade.search(her, pir, LocalDate.of(2026, 12, 22))).getId()
+                .equals("T205-20261222"));
+        check("the prototype did not change", template.getCode().equals("T203")
+                && template.getDepartureTime().equals(LocalTime.of(21, 0)));
+        fails("the same code twice", "Υπάρχει ήδη πρότυπο με κωδικό T205.", () -> facade.createSailings(template,
+                "T205", LocalTime.of(9, 30), LocalDate.of(2026, 12, 21), LocalDate.of(2026, 12, 23)));
+        fails("sailings in the past", null, () -> facade.createSailings(template, "T206", LocalTime.of(9, 30),
+                LocalDate.of(2026, 11, 21), LocalDate.of(2026, 11, 23)));
         fails("limits in Greek", "Το όριο δωρεάν ακύρωσης δεν μπορεί να ξεπερνά το όριο ακύρωσης του δρομολογίου.",
                 () -> facade.updatePolicy(60, 90, 8, 15, "FIFO"));
 
@@ -217,9 +247,29 @@ public class ControllerFacadeTest {
         check("booking completed at departure", dec1.getStatus() == SailingStatus.DEPARTED
                 && b1.getStatus() == BookingStatus.COMPLETED);
 
+        // ---- Παύση: ένα νήμα περιμένει στην awaitTurn μέχρι τη «Συνέχεια» (Monitor Object) ----
+        facade.pauseSimulation();
+        Thread runner = new Thread(() -> {
+            facade.awaitTurn();
+            facade.step();
+        });
+        runner.start();
+        waitFor(() -> runner.getState() == Thread.State.WAITING);
+        check("the paused simulation waits", runner.getState() == Thread.State.WAITING
+                && facade.currentTime().equals(START.plusHours(21)));
+        Booking paused = facade.hold(demo, dec3, two.subList(0, 1), NO_VEHICLES);
+        check("the other screens work while it is paused", paused.getStatus() == BookingStatus.HELD);
+        facade.resumeSimulation();
+        waitFor(() -> !runner.isAlive());
+        check("it goes on after resume", facade.currentTime().equals(START.plusHours(22)));
+
         Booking b5 = facade.hold(demo, dec3, two.subList(0, 1), NO_VEHICLES);
         facade.pay(b5, card);
         List<String> log = stepUntil(facade, LocalDateTime.of(2026, 12, 3, 10, 0));
+        check("daily reports are written at the end of each day",
+                log.contains("  Ημερήσιες αναφορές 01/12 στον φάκελο data/out")
+                && new File("data/out/sales_2026-12-01.csv").isFile()
+                && new File("data/out/ledger_2026-12-02.csv").isFile());
         check("the ban delays the sailing to 23:00", dec3.getStatus() == SailingStatus.DELAYED
                 && dec3.getEstimatedDeparture().getHour() == 23);
         check("the delay is in the log",
@@ -245,6 +295,17 @@ public class ControllerFacadeTest {
             lines.addAll(facade.step());
         }
         return lines;
+    }
+
+    /** Περιμένει το άλλο νήμα, το πολύ 5 δευτερόλεπτα. */
+    private static void waitFor(BooleanSupplier condition) {
+        for (int i = 0; i < 500 && !condition.getAsBoolean(); i++) {
+            try {
+                Thread.sleep(10);
+            } catch (InterruptedException e) {
+                return;
+            }
+        }
     }
 
     private static Sailing only(List<Sailing> sailings) {

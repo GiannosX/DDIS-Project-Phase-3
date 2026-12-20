@@ -122,6 +122,15 @@ public class Passenger {
         this.cabin = cabin;
     }
 
+    /**
+     * [Lab 7 — DAO] Used only by the FsBookingDao: the cabin and the boarding as they were stored.
+     * They were checked when they happened, so they are not checked again.
+     */
+    public void restore(Cabin cabin, boolean boarded) {
+        this.cabin = cabin;
+        this.boarded = boarded;
+    }
+
     void attachTo(Booking booking) {
         if (this.booking != null && this.booking != booking) {
             throw new IllegalStateException("The passenger already belongs to another booking");

@@ -8,7 +8,7 @@ import gr.tuc.tuclines.persistence.dao.DAOFactory;
 
 /**
  * [Lab 8 — CoR ConcreteHandler] Υπάρχει το πρακτορείο και είναι έγκυρα τα βασικά πεδία του αιτήματος;
- * [Lab 6 — DAO] Ανακτά το πρακτορείο μέσω {@link AgencyDAO}.
+ * [Lab 7 — DAO] Ανακτά το πρακτορείο μέσω {@link AgencyDAO}.
  */
 public class AgencyCheck extends BaseCheck {
 

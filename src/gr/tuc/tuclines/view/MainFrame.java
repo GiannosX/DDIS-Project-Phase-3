@@ -26,6 +26,7 @@ import javax.swing.JTabbedPane;
 import javax.swing.SwingConstants;
 import javax.swing.WindowConstants;
 
+import gr.tuc.tuclines.view.admin.FleetView;
 import gr.tuc.tuclines.view.admin.PolicyView;
 import gr.tuc.tuclines.view.admin.ScheduleView;
 import gr.tuc.tuclines.view.admin.SimulationView;
@@ -74,6 +75,7 @@ public class MainFrame extends JFrame {
     private final ScheduleView scheduleView = new ScheduleView();
     private final PolicyView policyView = new PolicyView();
     private final SimulationView simulationView = new SimulationView();
+    private final FleetView fleetView = new FleetView();
 
     private JButton customerButton, employeeButton, adminButton;
     private JButton menuHome, menuBookings, menuProfile, menuNotifications, menuLogout;
@@ -204,6 +206,7 @@ public class MainFrame extends JFrame {
         tabs.addTab("Δρομολόγια", scheduleView);
         tabs.addTab("Πολιτική", policyView);
         tabs.addTab("Προσομοίωση", simulationView);
+        tabs.addTab("Στόλος & ναύλοι", fleetView);
         JPanel area = new JPanel(new BorderLayout());
         area.add(topBar(adminUser, adminLogout), BorderLayout.NORTH);
         area.add(tabs, BorderLayout.CENTER);
@@ -313,4 +316,5 @@ public class MainFrame extends JFrame {
     public ScheduleView getScheduleView() { return scheduleView; }
     public PolicyView getPolicyView() { return policyView; }
     public SimulationView getSimulationView() { return simulationView; }
+    public FleetView getFleetView() { return fleetView; }
 }

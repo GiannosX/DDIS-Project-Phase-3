@@ -13,7 +13,7 @@ import gr.tuc.tuclines.model.schedule.FareCategory;
 /**
  * [Out of scope] Reads the legacy TUCRES v2.3 files (ReadMe §2).
  * A bad row is written to the log as "FILE line N: reason" and skipped, never a crash,
- * like FsRecipeDao.loadRecipes in Lab 6.
+ * like FsRecipeDao.loadRecipes in Lab 7.
  */
 public class TucresParser {
 

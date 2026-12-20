@@ -1,7 +1,7 @@
 package gr.tuc.tuclines.model.booking;
 
 /**
- * [Lab 5 — Factory] Like {@code lab.tuclines.model.TicketFactory}: the ONLY place of the program
+ * [Lab 6 — Factory] Like {@code lab.tuclines.model.TicketFactory}: the ONLY place of the program
  * that decides which subclass of {@link Ticket} each category gets (FR-BK-09).
  * <p>
  * The client ({@link Booking#confirmPayment}) asks for "a ticket for this passenger / vehicle"

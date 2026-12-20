@@ -35,8 +35,10 @@ import gr.tuc.tuclines.persistence.dao.SailingDAO;
  * [Lab 10 — Observer] Subject: ενημερώνει τους {@link SimulationObserver} μετά από κάθε βήμα.
  * [Lab 10 — Command] Invoker: οι επιστροφές και οι ειδοποιήσεις ενός βήματος γίνονται εντολές
  * και εκτελούνται στο τέλος του βήματος, με τη σειρά που δημιουργήθηκαν.
- * [Lab 10 — Monitor Object] Μόνο ένα βήμα τη φορά: όποιο νήμα ζητήσει βήμα ενώ τρέχει άλλο
- * περιμένει με wait() και ξυπνά με notifyAll() όταν τελειώσει.
+ * [Lab 10 — Monitor Object] Όπως στο SwingNumPad, ένα νήμα περιμένει με wait() μέχρι ένα άλλο να
+ * αλλάξει την κατάσταση και να καλέσει notifyAll(): το νήμα της προσομοίωσης περιμένει στην
+ * {@link #awaitTurn()} όσο ο χρήστης έχει κάνει παύση, και όποιο νήμα ζητήσει βήμα ενώ τρέχει
+ * άλλο περιμένει να τελειώσει (μόνο ένα βήμα τη φορά).
  */
 public class SimulationEngine {
 
@@ -70,6 +72,9 @@ public class SimulationEngine {
     private boolean stepInProgress;
 
     private Thread stepThread;
+
+    /** Monitor: ο χρήστης έχει κάνει παύση. */
+    private boolean paused;
 
     /** [Lab 10 — Observer] Όπως ο CalculatorObserver: όποιος θέλει να ενημερώνεται για κάθε βήμα. */
     public interface SimulationObserver {
@@ -555,6 +560,8 @@ public class SimulationEngine {
 
         end = to;
 
+        resume();
+
         weatherPolicy.reset();
 
         clock.set(from);
@@ -654,18 +661,50 @@ public class SimulationEngine {
 
         while (stepInProgress) {
 
-            try {
-
-                wait();
-
-            } catch (InterruptedException e) {
-
-                Thread.currentThread().interrupt();
-
-                throw new IllegalStateException(
-                        "Interrupted while waiting for the running step.", e);
-            }
+            waitForChange();
         }
+    }
+
+    /** Monitor: αφήνει το κλείδωμα και κοιμάται μέχρι κάποιο νήμα να καλέσει notifyAll(). */
+    private void waitForChange() {
+
+        try {
+
+            wait();
+
+        } catch (InterruptedException e) {
+
+            Thread.currentThread().interrupt();
+
+            throw new IllegalStateException(
+                    "Interrupted while waiting for the simulation.", e);
+        }
+    }
+
+    /**
+     * Monitor: την καλεί το νήμα της προσομοίωσης πριν από κάθε βήμα, όπως το main την
+     * readCalculationCommand(). Μπλοκάρει όσο ισχύει η παύση.
+     */
+    public synchronized void awaitTurn() {
+
+        while (paused) {
+
+            waitForChange();
+        }
+    }
+
+    /** Monitor: ο χρήστης ζητά παύση. Το βήμα που τρέχει τελειώνει κανονικά. */
+    public synchronized void pause() {
+
+        paused = true;
+    }
+
+    /** Monitor: ο χρήστης ζητά συνέχεια, οπότε ξυπνά το νήμα που περιμένει στην awaitTurn(). */
+    public synchronized void resume() {
+
+        paused = false;
+
+        notifyAll();
     }
 
     public void runToEnd() {

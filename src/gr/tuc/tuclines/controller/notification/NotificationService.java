@@ -21,6 +21,7 @@ import gr.tuc.tuclines.model.notification.NotificationType;
 import gr.tuc.tuclines.model.policy.BusinessRules;
 import gr.tuc.tuclines.model.policy.OperatingPolicy;
 import gr.tuc.tuclines.model.schedule.Sailing;
+import gr.tuc.tuclines.persistence.dao.DAOFactory;
 
 /**
  * «control» Δημιουργία και αποστολή ειδοποιήσεων στο κανάλι του παραλήπτη (FR-OPS-06..09).
@@ -159,6 +160,13 @@ public class NotificationService {
         LocalDateTime now = SimulationClock.getInstance().now();
         sender.send(n);
         n.send(now);
+        // [Lab 7 — DAO] το ιστορικό μηνυμάτων αποθηκεύεται μαζί με τον παραλήπτη (FR-OPS-07)
+        if (n.getCustomer() != null) {
+            DAOFactory.getDAOFactory().getCustomerDAO().storeCustomer(n.getCustomer());
+        }
+        if (n.getAgency() != null) {
+            DAOFactory.getDAOFactory().getAgencyDAO().storeAgency(n.getAgency());
+        }
         List<Consumer<Notification>> copy;
         synchronized (this) {
             copy = new ArrayList<>(listeners);

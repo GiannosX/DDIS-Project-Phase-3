@@ -25,7 +25,7 @@ import gr.tuc.tuclines.persistence.dao.DAOFactory;
 /**
  * «control» Daily CSV reports in data/out/ (FR-REP-01..05).
  * <p>
- * [Lab 5 — DailyReport] Like {@code lab.tuclines.reports.DailyReport}: static methods, and the
+ * [Lab 6 — DailyReport] Like {@code lab.tuclines.reports.DailyReport}: static methods, and the
  * report finds its data source by itself (here DAOFactory.getDAOFactory(), there
  * BookingOffice.getInstance()); nobody passes the data in.
  * The simulation calls {@link #writeDailyReports(LocalDate)} once at the end of every day.
@@ -35,7 +35,7 @@ import gr.tuc.tuclines.persistence.dao.DAOFactory;
  */
 public class ReportGenerator {
 
-    // like recipsFolder in the Lab 6 FsDAOFactory: the folder of the files
+    // like recipsFolder in the Lab 7 FsDAOFactory: the folder of the files
     private static final String OUT_FOLDER = "data/out";
 
     /** Writes the 5 reports of {@code day}. Returns false if any file could not be written. */
@@ -204,7 +204,7 @@ public class ReportGenerator {
         return result;
     }
 
-    /** Writes the lines to data/out/fileName, like storeRecipe() of the Lab 6 FsRecipeDao. */
+    /** Writes the lines to data/out/fileName, like storeRecipe() of the Lab 7 FsRecipeDao. */
     private static boolean write(String fileName, List<String> lines) {
         File folder = new File(OUT_FOLDER);
         folder.mkdirs();

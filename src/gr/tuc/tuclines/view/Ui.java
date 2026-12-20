@@ -6,7 +6,10 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.Window;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Enumeration;
@@ -50,6 +53,33 @@ public final class Ui {
             return LocalDateTime.parse(text.trim(), DATE_TIME);
         } catch (DateTimeParseException e) {
             throw new IllegalArgumentException("Η ημερομηνία πρέπει να έχει τη μορφή ηη/μμ/εεεε ωω:λλ (π.χ. 25/07/2027 21:00).");
+        }
+    }
+
+    /** Διαβάζει ημερομηνία της μορφής 25/07/2027. */
+    public static LocalDate parseDate(String text) {
+        try {
+            return LocalDate.parse(text.trim(), DATE);
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("Η ημερομηνία πρέπει να έχει τη μορφή ηη/μμ/εεεε (π.χ. 25/07/2027).");
+        }
+    }
+
+    /** Διαβάζει ώρα της μορφής 21:00. */
+    public static LocalTime parseTime(String text) {
+        try {
+            return LocalTime.parse(text.trim(), TIME);
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("Η ώρα πρέπει να έχει τη μορφή ωω:λλ (π.χ. 21:00).");
+        }
+    }
+
+    /** Διαβάζει ποσό, με κόμμα ή τελεία (π.χ. 34,50). */
+    public static double parseMoney(String text) {
+        try {
+            return new BigDecimal(text.trim().replace(',', '.')).doubleValue();
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Το ποσό πρέπει να είναι αριθμός (π.χ. 34,50).");
         }
     }
 

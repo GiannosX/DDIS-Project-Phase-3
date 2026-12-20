@@ -3,6 +3,7 @@ package gr.tuc.tuclines.controller.operations;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -39,12 +40,16 @@ import gr.tuc.tuclines.persistence.dao.ShipDAO;
  * [Lab 10 — Command] Invoker, like {@code SwingCalculator}: the changes of ship, capacity,
  * fare and departure time are {@link AdminCommand}s. The controller executes them and keeps
  * them in its history, so the GUI can show them and undo them ({@link #undoLast()},
- * {@link #undoAfter(int)}). The cancellation is not a command: a cancelled sailing cannot
- * come back (state machine) and the refunds are final.
+ * {@link #undoAfter(int)}). Like the initial "+ 0" of the lab, position 0 of the history is
+ * always the {@link InitialState}. The cancellation is not a command: a cancelled sailing
+ * cannot come back (state machine) and the refunds are final.
  */
 public class ScheduleController {
 
-    // [Lab 6 — DAO] like RecipeManager: the factory comes from getDAOFactory()
+    /** The texts of the commands are in Greek, because the administrator sees them in the list. */
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd/MM HH:mm");
+
+    // [Lab 7 — DAO] like RecipeManager: the factory comes from getDAOFactory()
     private DAOFactory daoFactory;
     private SailingDAO sailingDAO;
     private SailingTemplateDAO templateDAO;
@@ -66,6 +71,7 @@ public class ScheduleController {
         routeDAO = daoFactory.getRouteDAO();
         this.notificationService = notificationService;
         this.paymentController = paymentController;
+        history.add(new InitialState());
     }
 
     // ------------------------------------------------------------------
@@ -96,8 +102,13 @@ public class ScheduleController {
             copy.setCode(newCode);
             copy.setDepartureTime(departureTime);
             copy.setValidity(from, to);
+            List<Sailing> sailings = copy.generateSailings(from, to);
+            if (sailings.isEmpty()) {
+                System.out.println("Template " + newCode + " not created: it has no sailings in this period.");
+                return created;
+            }
             templateDAO.storeSailingTemplate(copy);
-            for (Sailing sailing : copy.generateSailings(from, to)) {
+            for (Sailing sailing : sailings) {
                 sailingDAO.storeSailing(sailing);
                 created.add(sailing);
             }
@@ -281,11 +292,12 @@ public class ScheduleController {
 
     /**
      * Like {@code undoOperationsAfterIndex}: undoes and removes all the commands after position
-     * {@code index}, from the last one back. -1 undoes all of them. It stops at the first command
-     * that can no longer be undone (e.g. the bookings no longer fit in the old ship).
+     * {@code index}, from the last one back. The command at {@code index} stays; 0 undoes all of
+     * them, because the initial state is at position 0. It stops at the first command that can no
+     * longer be undone (e.g. the bookings no longer fit in the old ship).
      */
     public boolean undoAfter(int index) {
-        if (index < -1 || index >= history.size() - 1) {
+        if (index < 0 || index >= history.size() - 1) {
             System.out.println("Nothing to undo.");
             return false;
         }
@@ -313,6 +325,22 @@ public class ScheduleController {
         }
         history.add(command);
         return true;
+    }
+
+    /** Like the command "+ 0" that the SwingCalculator starts with: it changes nothing. */
+    private static final class InitialState implements AdminCommand {
+        @Override
+        public void execute() {
+        }
+
+        @Override
+        public void undo() {
+        }
+
+        @Override
+        public String toString() {
+            return "Αρχική κατάσταση";
+        }
     }
 
     /** FR-ADM-02. Receiver: the Sailing. */
@@ -347,7 +375,7 @@ public class ScheduleController {
 
         @Override
         public String toString() {
-            return "--> ship of " + sailing.getId() + " = " + ship.getCode();
+            return "Πλοίο του " + sailing.getId() + " → " + ship.getCode();
         }
     }
 
@@ -393,7 +421,7 @@ public class ScheduleController {
 
         @Override
         public String toString() {
-            return "--> capacity of " + ship.getCode() + " = " + Arrays.toString(capacity);
+            return "Χωρητικότητα του " + ship.getCode() + " → " + Arrays.toString(capacity);
         }
     }
 
@@ -447,7 +475,7 @@ public class ScheduleController {
 
         @Override
         public String toString() {
-            return "--> fare " + route.code() + " " + category + " " + season + " = " + price;
+            return "Ναύλος " + route.code() + " " + category + " " + season + " → " + price;
         }
     }
 
@@ -488,7 +516,7 @@ public class ScheduleController {
 
         @Override
         public String toString() {
-            return "--> departure of " + sailing.getId() + " = " + newDeparture;
+            return "Αναχώρηση του " + sailing.getId() + " → " + newDeparture.format(TIME);
         }
     }
 

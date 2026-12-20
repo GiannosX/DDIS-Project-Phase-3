@@ -3,6 +3,7 @@ package gr.tuc.tuclines.controller.gui;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -22,6 +23,7 @@ import gr.tuc.tuclines.controller.operations.CheckInController;
 import gr.tuc.tuclines.controller.operations.ScheduleController;
 import gr.tuc.tuclines.controller.payment.PaymentController;
 import gr.tuc.tuclines.controller.payment.RefundStrategyFactory;
+import gr.tuc.tuclines.controller.report.ReportGenerator;
 import gr.tuc.tuclines.controller.simulation.SimulationClock;
 import gr.tuc.tuclines.controller.simulation.SimulationEngine;
 import gr.tuc.tuclines.controller.simulation.SimulationEngine.SailingChange;
@@ -45,8 +47,13 @@ import gr.tuc.tuclines.model.fleet.Port;
 import gr.tuc.tuclines.model.fleet.Ship;
 import gr.tuc.tuclines.model.notification.NotificationChannel;
 import gr.tuc.tuclines.model.policy.OperatingPolicy;
+import gr.tuc.tuclines.model.policy.SystemSettings;
+import gr.tuc.tuclines.model.schedule.FareCategory;
+import gr.tuc.tuclines.model.schedule.Route;
 import gr.tuc.tuclines.model.schedule.Sailing;
 import gr.tuc.tuclines.model.schedule.SailingStatus;
+import gr.tuc.tuclines.model.schedule.SailingTemplate;
+import gr.tuc.tuclines.model.schedule.Season;
 import gr.tuc.tuclines.model.users.Administrator;
 import gr.tuc.tuclines.model.users.Customer;
 import gr.tuc.tuclines.model.users.PortEmployee;
@@ -66,6 +73,7 @@ import gr.tuc.tuclines.persistence.dao.DAOFactory;
 public class ControllerFacade implements TucLinesFacade, SimulationEngine.SimulationObserver {
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd/MM HH:mm");
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM");
 
     private final DAOFactory dao = DAOFactory.getDAOFactory();
     private final SimulationClock clock = SimulationClock.getInstance();
@@ -123,6 +131,38 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
         clock.set(start);
         suggestedEnd = end;
         completePastSailings(start);
+        storeSettings();
+    }
+
+    /**
+     * [Lab 7 — DAO] Συνέχεια από τα αρχεία της προηγούμενης φοράς, αντί για {@link #setSimulationPeriod}.
+     * Οι κρατήσεις συνδέονται με το δρομολόγιο και τον πελάτη τους όταν φορτωθούν, γι' αυτό
+     * φορτώνονται εδώ, πριν τις ζητήσει κάποιος.
+     */
+    public synchronized void resume() {
+        SystemSettings saved = dao.getSettingsDAO().loadSettings();
+        dao.getCustomerDAO().loadCustomers();
+        dao.getAgencyDAO().loadAgencies();
+        dao.getBookingDAO().loadBookings();
+        clock.set(saved.getCurrentTime());
+        simulatedUntil = saved.getCurrentTime();
+        suggestedEnd = saved.getSimulationEnd().isAfter(simulatedUntil)
+                ? saved.getSimulationEnd()
+                : simulatedUntil.plusDays(1);
+    }
+
+    /** Το ρολόι και οι ρυθμίσεις, για να συνεχίσει από εδώ η επόμενη φορά. */
+    private void storeSettings() {
+        dao.getSettingsDAO().storeSettings(new SystemSettings(clock.now(), suggestedEnd));
+    }
+
+    /**
+     * Καλείται όταν κλείνει το παράθυρο. Περιμένει να τελειώσει το βήμα που τρέχει, ώστε τα
+     * αρχεία να μη μείνουν στη μέση.
+     */
+    @Override
+    public synchronized void close() {
+        System.out.println("Data stored up to " + clock.now());
     }
 
     public void addAdministrator(Administrator administrator) {
@@ -131,6 +171,10 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
 
     public void addEmployee(PortEmployee employee) {
         employees.add(employee);
+    }
+
+    public boolean hasCustomer(String email) {
+        return dao.getCustomerDAO().loadCustomer(email) != null;
     }
 
     public void addPromoCode(PromoCode promoCode) {
@@ -357,10 +401,62 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
     }
 
     @Override
+    public List<Route> getRoutes() {
+        return new ArrayList<>(dao.getRouteDAO().loadRoutes());
+    }
+
+    @Override
+    public List<SailingTemplate> getTemplates() {
+        return new ArrayList<>(dao.getSailingTemplateDAO().loadSailingTemplates());
+    }
+
+    @Override
+    public synchronized void changeCapacity(Ship ship, int deckSeats, int numberedSeats, int carSpaces,
+                                            int motorcycleSpaces, int truckSpaces) {
+        if (!schedule.setShipCapacity(ship.getCode(), deckSeats, numberedSeats, carSpaces, motorcycleSpaces,
+                truckSpaces)) {
+            throw new IllegalStateException("Δεν επιτρέπεται: υπάρχουν κρατήσεις που δεν χωρούν στη νέα "
+                    + "χωρητικότητα του πλοίου " + ship.getName() + " (FR-ADM-05).");
+        }
+    }
+
+    @Override
+    public synchronized void changeFare(Route route, FareCategory category, Season season, double price) {
+        if (!schedule.setFare(route.code(), category, season, price)) {
+            throw new IllegalArgumentException("Ο ναύλος δεν μπορεί να είναι αρνητικός (FR-ADM-06).");
+        }
+    }
+
+    @Override
+    public synchronized int createSailings(SailingTemplate prototype, String newCode, LocalTime departureTime,
+                                           LocalDate from, LocalDate to) {
+        String code = newCode.trim().toUpperCase();
+        if (!code.matches("[A-Z0-9]{2,10}")) {
+            throw new IllegalArgumentException("Ο νέος κωδικός έχει 2 έως 10 λατινικά γράμματα ή αριθμούς (π.χ. T901).");
+        }
+        if (dao.getSailingTemplateDAO().loadSailingTemplate(code) != null) {
+            throw new IllegalArgumentException("Υπάρχει ήδη πρότυπο με κωδικό " + code + ".");
+        }
+        if (to.isBefore(from)) {
+            throw new IllegalArgumentException("Η ημερομηνία «Έως» είναι πριν από την «Από».");
+        }
+        if (LocalDateTime.of(from, departureTime).isBefore(clock.now())) {
+            throw new IllegalArgumentException("Η πρώτη αναχώρηση είναι πριν από την τρέχουσα ώρα του συστήματος ("
+                    + clock.now().format(TIME) + ").");
+        }
+        List<Sailing> created = schedule.createSailings(prototype.getCode(), code, departureTime, from, to);
+        if (created.isEmpty()) {
+            throw new IllegalArgumentException("Το πρότυπο " + prototype.getCode()
+                    + " δεν έχει δρομολόγιο σε αυτό το διάστημα.");
+        }
+        return created.size();
+    }
+
+    @Override
     public synchronized void undoChanges(int index) {
-        if (!schedule.undoAfter(index - 1)) {
-            throw new IllegalStateException("Η αλλαγή δεν αναιρείται πλέον: το δρομολόγιο έχει προχωρήσει "
-                    + "ή οι κρατήσεις δεν χωρούν στο προηγούμενο πλοίο.");
+        if (!schedule.undoAfter(index)) {
+            throw new IllegalStateException("Κάποια αλλαγή δεν αναιρείται πλέον: το δρομολόγιο έχει προχωρήσει "
+                    + "ή οι κρατήσεις δεν χωρούν στο προηγούμενο πλοίο ή στην προηγούμενη χωρητικότητα.");
         }
     }
 
@@ -370,10 +466,11 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
     }
 
     @Override
-    public void updatePolicy(int cancelDelayLimit, int freeCancelDelayLimit, int warningBeaufortLimit,
+    public synchronized void updatePolicy(int cancelDelayLimit, int freeCancelDelayLimit, int warningBeaufortLimit,
                              int holdDuration, String agencyPriority) {
         OperatingPolicy.getInstance().update(cancelDelayLimit, freeCancelDelayLimit, warningBeaufortLimit,
                 holdDuration, agencyPriority);
+        storeSettings();
     }
 
     // ------------------------------------------------------------------
@@ -405,6 +502,9 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
         for (Sailing s : dao.getSailingDAO().loadSailings()) {
             if (s.getEstimatedDeparture().isBefore(from) && checkIn.update(s, from)) {
                 dao.getSailingDAO().storeSailing(s);
+                for (Booking b : s.getBookings()) {
+                    dao.getBookingDAO().storeBooking(b); // COMPLETED ή NO_SHOW
+                }
             }
         }
     }
@@ -412,6 +512,24 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
     @Override
     public boolean hasNextStep() {
         return engine.hasNext();
+    }
+
+    // [Lab 10 — Monitor Object] Οι τρεις επόμενες δεν είναι synchronized: αν το νήμα της προσομοίωσης
+    // περίμενε κρατώντας το κλείδωμα του facade, καμία άλλη οθόνη δεν θα δούλευε στην παύση.
+
+    @Override
+    public void awaitTurn() {
+        engine.awaitTurn();
+    }
+
+    @Override
+    public void pauseSimulation() {
+        engine.pause();
+    }
+
+    @Override
+    public void resumeSimulation() {
+        engine.resume();
     }
 
     @Override
@@ -424,6 +542,7 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
             clock.advance(Duration.ofHours(1));
             try {
                 engine.step(); // στο τέλος του βήματος ο engine καλεί την update
+                storeSettings();
             } catch (RuntimeException e) {
                 clock.set(before);
                 throw e;
@@ -460,6 +579,13 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
         }
         if (stepLines.size() == 1) {
             stepLines.add("  (καμία αλλαγή)");
+        }
+        LocalDate day = result.from().toLocalDate();
+        if (result.to().toLocalDate().isAfter(day)) {
+            boolean written = ReportGenerator.writeDailyReports(day); // FR-REP-01..05: στο τέλος κάθε ημέρας
+            stepLines.add(written
+                    ? "  Ημερήσιες αναφορές " + day.format(DAY) + " στον φάκελο data/out"
+                    : "  (!) Κάποια αναφορά της " + day.format(DAY) + " δεν γράφτηκε στον φάκελο data/out");
         }
     }
 

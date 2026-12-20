@@ -210,6 +210,16 @@ public class Sailing {
         }
     }
 
+    /**
+     * [Lab 7 — DAO] Used only by the FsSailingDao: gives back the stored state to a sailing that
+     * was just made again from its file. It is not a transition of the state machine.
+     */
+    public void restore(SailingStatus status, LocalDateTime estimatedDeparture, SailingStatus statusBeforeDelay) {
+        this.status = Objects.requireNonNull(status, "status");
+        this.estimatedDeparture = Objects.requireNonNull(estimatedDeparture, "estimatedDeparture");
+        this.statusBeforeDelay = statusBeforeDelay;
+    }
+
     private void require(boolean allowed, String transition) {
         if (!allowed) {
             throw new IllegalStateException("Transition " + transition + "() not allowed from " + status + " (" + id + ")");
@@ -224,6 +234,7 @@ public class Sailing {
     public LocalDateTime getEstimatedDeparture() { return estimatedDeparture; }
     public LocalDateTime getEstimatedArrival() { return estimatedDeparture.plusMinutes(route.getDurationMinutes()); }
     public SailingStatus getStatus() { return status; }
+    public SailingStatus getStatusBeforeDelay() { return statusBeforeDelay; }
     public List<Booking> getBookings() { return Collections.unmodifiableList(bookings); }
     public List<Notification> getNotifications() { return Collections.unmodifiableList(notifications); }
 

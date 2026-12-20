@@ -58,6 +58,14 @@ public class Notification {
         return new Notification(type, NotificationChannel.EMAIL, text, sailing, null, agency);
     }
 
+    /** [Lab 7 — DAO] Used only by the file DAOs: a notification of the history, as it was stored (FR-OPS-07). */
+    public static Notification restore(NotificationType type, NotificationChannel channel, String text,
+                                       Sailing sailing, Customer customer, Agency agency, LocalDateTime sentAt) {
+        Notification n = new Notification(type, channel, text, sailing, customer, agency);
+        n.sentAt = sentAt;
+        return n;
+    }
+
     /** Records the time it was sent. A notification is sent once. */
     public void send(LocalDateTime now) {
         if (sentAt != null) {

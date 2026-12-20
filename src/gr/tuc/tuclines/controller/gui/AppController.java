@@ -139,6 +139,7 @@ public class AppController extends WindowAdapter implements ActionListener {
     public void windowClosing(WindowEvent event) {
         System.out.println("Exit Window Application");
         adminCtrl.stop();
+        facade.close();
         System.exit(0);
     }
 }

@@ -6,16 +6,16 @@ import gr.tuc.tuclines.model.policy.BusinessRules;
 
 /**
  * «entity» Ticket — e-ticket of a passenger or a vehicle (FR-BK-09).
- * [Lab 5 — Factory] Like {@code lab.tuclines.model.Ticket}: every category is a subclass
+ * [Lab 6 — Factory] Like {@code lab.tuclines.model.Ticket}: every category is a subclass
  * (DeckTicket, SeatTicket, CabinTicket, VehicleTicket, MotoTicket, TruckTicket), and only the
  * {@link TicketFactory} chooses which one. The price comes from the fare table of the route.
  */
 public abstract class Ticket {
 
     private final String number;
-    private final double fare;
-    private final double discount;
-    private final double fee;
+    private double fare;
+    private double discount;
+    private double fee;
     private TicketStatus status = TicketStatus.ISSUED;
 
     /** Ticket 0..1 — issued for — 0..1 Passenger (or Vehicle, never both). */
@@ -66,6 +66,17 @@ public abstract class Ticket {
             throw new IllegalStateException("Ticket " + number + " is not active");
         }
         status = TicketStatus.USED;
+    }
+
+    /**
+     * [Lab 7 — DAO] Called by {@link Booking#restoreTicket}: the amounts as they were when the
+     * ticket was issued. The fares of the route may have changed since then.
+     */
+    void restore(double fare, double discount, double fee, TicketStatus status) {
+        this.fare = fare;
+        this.discount = discount;
+        this.fee = fee;
+        this.status = Objects.requireNonNull(status, "status");
     }
 
     public String getNumber() { return number; }

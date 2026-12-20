@@ -7,7 +7,8 @@ import gr.tuc.tuclines.model.schedule.SailingStatus;
 
 /**
  * «control» [Lab 8 — Strategy] Like {@code fees.FeeStrategyFactory}: chooses the refund strategy
- * of a booking, so the PaymentController has no if/else on the refund rules.
+ * of a booking, so the PaymentController, the AgencyRequestProcessor and the GUI have no if/else
+ * on the refund rules.
  */
 public class RefundStrategyFactory {
 

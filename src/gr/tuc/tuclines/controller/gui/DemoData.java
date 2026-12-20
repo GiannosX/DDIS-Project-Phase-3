@@ -52,6 +52,9 @@ public final class DemoData {
         facade.addPromoCode(new PromoCode("TUC10", PromoType.PERCENTAGE, 10, validUntil));
         facade.addPromoCode(new PromoCode("WELCOME5", PromoType.FIXED_AMOUNT, 5, validUntil));
 
+        if (facade.hasCustomer("demo@tuclines.gr")) {
+            return; // συνέχεια από τα αρχεία: ο πελάτης δοκιμής υπάρχει ήδη
+        }
         facade.register("Γιώργος Δημητρίου", "demo@tuclines.gr", "demo12345", "6912345678",
                 NotificationChannel.IN_APP);
         Customer demo = facade.loginCustomer("demo@tuclines.gr", "demo12345");

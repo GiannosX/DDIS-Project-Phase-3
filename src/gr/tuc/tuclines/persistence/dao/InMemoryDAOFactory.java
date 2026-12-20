@@ -7,13 +7,14 @@ import gr.tuc.tuclines.model.agency.Agency;
 import gr.tuc.tuclines.model.booking.Booking;
 import gr.tuc.tuclines.model.fleet.Port;
 import gr.tuc.tuclines.model.fleet.Ship;
+import gr.tuc.tuclines.model.policy.SystemSettings;
 import gr.tuc.tuclines.model.schedule.Route;
 import gr.tuc.tuclines.model.schedule.Sailing;
 import gr.tuc.tuclines.model.schedule.SailingTemplate;
 import gr.tuc.tuclines.model.users.Customer;
 
 /**
- * [Lab 6 — Abstract Factory] ConcreteFactory: counterpart of {@code lab.af.dao.dao.FsDAOFactory}.
+ * [Lab 7 — Abstract Factory] ConcreteFactory: counterpart of {@code lab.af.dao.dao.FsDAOFactory}.
  * <p>
  * {@code FsDAOFactory} keeps the location of the data in a {@code static final} field
  * ({@code recipsFolder = "recipes"}) and passes it to every new {@code FsRecipeDao}. Here the
@@ -22,7 +23,7 @@ import gr.tuc.tuclines.model.users.Customer;
  */
 public class InMemoryDAOFactory extends DAOFactory {
 
-    // [Lab 6 — DAO] DataSource, like FsDAOFactory's recipsFolder.
+    // [Lab 7 — DAO] DataSource, like FsDAOFactory's recipsFolder.
     // [Out of scope] The "recipes" folder stays on disk no matter how many new FsDAOFactory() are created.
     // In memory only static keeps the data; otherwise every getDAOFactory() would see empty data
     // (contract: "DAOFactory filled after LegacyImporter").
@@ -34,6 +35,7 @@ public class InMemoryDAOFactory extends DAOFactory {
     private static final Map<String, Ship> shipStore = new LinkedHashMap<String, Ship>();
     private static final Map<String, Route> routeStore = new LinkedHashMap<String, Route>();
     private static final Map<String, SailingTemplate> sailingTemplateStore = new LinkedHashMap<String, SailingTemplate>();
+    private static final Map<String, SystemSettings> settingsStore = new LinkedHashMap<String, SystemSettings>();
 
     @Override
     public AgencyDAO getAgencyDAO() {
@@ -73,5 +75,23 @@ public class InMemoryDAOFactory extends DAOFactory {
     @Override
     public SailingTemplateDAO getSailingTemplateDAO() {
         return new InMemorySailingTemplateDao(sailingTemplateStore);
+    }
+
+    @Override
+    public SettingsDAO getSettingsDAO() {
+        return new InMemorySettingsDao(settingsStore);
+    }
+
+    @Override
+    public void clear() {
+        agencyStore.clear();
+        bookingStore.clear();
+        customerStore.clear();
+        sailingStore.clear();
+        portStore.clear();
+        shipStore.clear();
+        routeStore.clear();
+        sailingTemplateStore.clear();
+        settingsStore.clear();
     }
 }

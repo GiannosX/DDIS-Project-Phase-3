@@ -2,6 +2,7 @@ package gr.tuc.tuclines.controller.gui;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 import gr.tuc.tuclines.model.booking.Booking;
@@ -13,7 +14,11 @@ import gr.tuc.tuclines.model.fleet.Cabin;
 import gr.tuc.tuclines.model.fleet.Port;
 import gr.tuc.tuclines.model.fleet.Ship;
 import gr.tuc.tuclines.model.notification.NotificationChannel;
+import gr.tuc.tuclines.model.schedule.FareCategory;
+import gr.tuc.tuclines.model.schedule.Route;
 import gr.tuc.tuclines.model.schedule.Sailing;
+import gr.tuc.tuclines.model.schedule.SailingTemplate;
+import gr.tuc.tuclines.model.schedule.Season;
 import gr.tuc.tuclines.model.users.Administrator;
 import gr.tuc.tuclines.model.users.Customer;
 import gr.tuc.tuclines.model.users.PortEmployee;
@@ -42,6 +47,9 @@ public interface TucLinesFacade {
 
     /** Αποσύνδεση: μετά από αυτήν τα στοιχεία του πελάτη δεν είναι προσβάσιμα (NFR-08). */
     void logout();
+
+    /** Κλείνει το παράθυρο: περιμένει να αποθηκευτεί ό,τι τρέχει. */
+    void close();
 
     void addPaymentMethod(Customer customer, PaymentMethod method);
 
@@ -100,10 +108,28 @@ public interface TucLinesFacade {
     /** FR-ADM-08 + FR-PAY-03. @return πόσες κρατήσεις αποζημιώθηκαν */
     int cancelSailing(Sailing sailing);
 
-    /** Οι αλλαγές ώρας και πλοίου που αναιρούνται, από την παλιότερη στη νεότερη. */
+    List<Route> getRoutes();
+
+    List<SailingTemplate> getTemplates();
+
+    /** FR-ADM-05: αποτυγχάνει αν οι κρατήσεις κάποιου δρομολογίου δεν χωρούν πια. */
+    void changeCapacity(Ship ship, int deckSeats, int numberedSeats, int carSpaces, int motorcycleSpaces,
+                        int truckSpaces);
+
+    /** FR-ADM-06: ισχύει για τις νέες κρατήσεις· τα εισιτήρια που έχουν εκδοθεί δεν αλλάζουν. */
+    void changeFare(Route route, FareCategory category, Season season, double price);
+
+    /** FR-ADM-01: αντίγραφο του προτύπου με νέο κωδικό, ώρα και περίοδο. @return πόσα δρομολόγια έγιναν */
+    int createSailings(SailingTemplate prototype, String newCode, LocalTime departureTime,
+                       LocalDate from, LocalDate to);
+
+    /**
+     * Οι αλλαγές ώρας, πλοίου, χωρητικότητας και ναύλων, από την παλιότερη στη νεότερη.
+     * Στη θέση 0 είναι πάντα η αρχική κατάσταση.
+     */
     List<String> changeHistory();
 
-    /** Αναιρεί την αλλαγή στη θέση {@code index} του ιστορικού και όσες έγιναν μετά από αυτήν. */
+    /** Αναιρεί όσες αλλαγές έγιναν μετά τη θέση {@code index}. Με 0 αναιρούνται όλες. */
     void undoChanges(int index);
 
     List<String> getPriorityPolicies();
@@ -116,6 +142,14 @@ public interface TucLinesFacade {
     void startSimulation(LocalDateTime from, LocalDateTime to);
 
     boolean hasNextStep();
+
+    /** Καλείται πριν από κάθε {@link #step()}: περιμένει όσο ισχύει η παύση. Όχι από το Swing thread. */
+    void awaitTurn();
+
+    /** Παύση: η προσομοίωση σταματά πριν από το επόμενο βήμα και συνεχίζει με {@link #resumeSimulation()}. */
+    void pauseSimulation();
+
+    void resumeSimulation();
 
     /** FR-SIM-02/03: ένα ωριαίο βήμα. @return οι γραμμές αποτελεσμάτων του βήματος */
     List<String> step();

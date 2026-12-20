@@ -12,7 +12,7 @@ import gr.tuc.tuclines.persistence.dao.DAOFactory;
 
 /**
  * [Lab 8 — CoR ConcreteHandler] Επαρκεί το πιστωτικό όριο για το καθαρό ποσό; (FR-AGN-03, BR-06)
- * [Lab 6 — DAO] Ανακτά το πρακτορείο μέσω {@link AgencyDAO}.
+ * [Lab 7 — DAO] Ανακτά το πρακτορείο μέσω {@link AgencyDAO}.
  */
 public class CreditCheck extends BaseCheck {
 

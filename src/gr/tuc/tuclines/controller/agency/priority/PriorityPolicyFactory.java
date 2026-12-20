@@ -5,7 +5,7 @@ import gr.tuc.tuclines.model.policy.OperatingPolicy;
 /**
  * [Lab 8 — Strategy & Simple Factory] Αντίστοιχη της {@code FeeStrategyFactory}:
  * επιλέγει τη σωστή {@link PriorityPolicy} βάσει ρύθμισης, χωρίς if/else στον {@code AgencyRequestProcessor}.
- * [Lab 5 — Singleton] Διαβάζει την ενεργή πολιτική από το {@link OperatingPolicy#getInstance()} (FR-ADM-04).
+ * [Lab 6 — Singleton] Διαβάζει την ενεργή πολιτική από το {@link OperatingPolicy#getInstance()} (FR-ADM-04).
  */
 public final class PriorityPolicyFactory {
 

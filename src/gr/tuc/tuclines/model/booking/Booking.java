@@ -1,6 +1,5 @@
 package gr.tuc.tuclines.model.booking;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -19,7 +18,6 @@ import gr.tuc.tuclines.model.fleet.Cabin;
 import gr.tuc.tuclines.model.policy.BusinessRules;
 import gr.tuc.tuclines.model.policy.OperatingPolicy;
 import gr.tuc.tuclines.model.schedule.Sailing;
-import gr.tuc.tuclines.model.schedule.SailingStatus;
 import gr.tuc.tuclines.model.users.Customer;
 
 /**
@@ -48,9 +46,10 @@ public class Booking {
     private final String agencyRef;
     /**
      * ADDITION (not in the diagram): quantities held by an agency RESERVE. The RESERVE
-     * gives categories and quantities without passengers. The passengers come later with the ISSUE.
+     * gives categories and quantities without passengers. The passengers come later with the ISSUE,
+     * which refers to a line of the RESERVE by its position, so the lines are kept as they came.
      */
-    private final Map<SeatCategory, Integer> reservedSeats = new EnumMap<>(SeatCategory.class);
+    private final List<Map.Entry<SeatCategory, Integer>> reservedLines = new ArrayList<>();
     private final Map<VehicleType, Integer> reservedVehicles = new EnumMap<>(VehicleType.class);
 
     /** Booking 1 ◆— includes — 1..* Passenger */
@@ -103,6 +102,31 @@ public class Booking {
         LocalDateTime before6h = sailing.getEstimatedDeparture().minusHours(BusinessRules.AGENCY_HOLD_HOURS_BEFORE_DEPARTURE);
         LocalDateTime hold = after24h.isBefore(before6h) ? after24h : before6h;
         return new Booking(code, sailing, null, agency, agencyRef, SalesChannel.AGENCY, now, hold);
+    }
+
+    // ------------------------------------------------------------------
+    // [Lab 7 — DAO] Used only by the FsBookingDao, to make a booking again from its file
+    // ------------------------------------------------------------------
+
+    /** The booking as Held. The DAO adds its contents and then calls {@link #restoreState}. */
+    public static Booking restore(String code, Sailing sailing, Customer customer, Agency agency, String agencyRef,
+                                  SalesChannel channel, LocalDateTime createdAt, LocalDateTime holdExpiresAt) {
+        return new Booking(code, sailing, customer, agency, agencyRef, channel, createdAt, holdExpiresAt);
+    }
+
+    /** A ticket with the amounts it was issued with. Exactly one of passenger and vehicle is given. */
+    public void restoreTicket(String number, Passenger passenger, Vehicle vehicle,
+                              double fare, double discount, double fee, TicketStatus ticketStatus) {
+        Ticket ticket = passenger != null
+                ? TicketFactory.createTicket(number, passenger)
+                : TicketFactory.createTicket(number, vehicle);
+        ticket.restore(fare, discount, fee, ticketStatus);
+        tickets.add(ticket);
+    }
+
+    public void restoreState(BookingStatus status, double totalAmount) {
+        this.status = Objects.requireNonNull(status, "status");
+        this.totalAmount = totalAmount;
     }
 
     // ------------------------------------------------------------------
@@ -176,7 +200,7 @@ public class Booking {
         if (quantity <= 0) {
             throw new IllegalArgumentException("The quantity must be positive");
         }
-        reservedSeats.merge(category, quantity, Integer::sum);
+        reservedLines.add(Map.entry(category, quantity));
     }
 
     public void reserve(VehicleType type, int quantity) {
@@ -235,37 +259,6 @@ public class Booking {
         return BusinessRules.round2(activeTickets().mapToDouble(Ticket::getFee).sum());
     }
 
-    /**
-     * The amount refunded if it is cancelled now (BR-04, BR-05, FR-PAY-03, FR-PAY-04).
-     * Only the tickets that are not cancelled yet count, so a ticket is never refunded twice:
-     * <ul>
-     *   <li>sailing cancelled by the company or delay &gt;= freeCancelDelayLimit: 100% + fee</li>
-     *   <li>more than 7 days before: 90% of the fare</li>
-     *   <li>from 7 days to 24 hours before: 50% of the fare</li>
-     *   <li>less than 24 hours before: 0%</li>
-     * </ul>
-     */
-    public double calculateRefund(LocalDateTime now) {
-        if (status != BookingStatus.PAID && status != BookingStatus.CANCELLED) {
-            return 0.0;
-        }
-        if (sailing.getStatus() == SailingStatus.CANCELLED
-                || sailing.delayMinutes() >= OperatingPolicy.getInstance().getFreeCancelDelayLimit()) {
-            return activeAmount();
-        }
-        double fareOnly = activeAmount() - activeFees();
-        Duration untilDeparture = Duration.between(now, sailing.getEstimatedDeparture());
-        double rate;
-        if (untilDeparture.compareTo(Duration.ofDays(7)) > 0) {
-            rate = BusinessRules.REFUND_MORE_THAN_7_DAYS;
-        } else if (untilDeparture.compareTo(Duration.ofHours(24)) >= 0) {
-            rate = BusinessRules.REFUND_7_DAYS_TO_24_HOURS;
-        } else {
-            rate = BusinessRules.REFUND_LESS_THAN_24_HOURS;
-        }
-        return BusinessRules.round2(fareOnly * rate);
-    }
-
     // ------------------------------------------------------------------
     // Transitions (Booking state machine)
     // ------------------------------------------------------------------
@@ -280,7 +273,7 @@ public class Booking {
             throw new IllegalStateException("The booking needs at least one passenger (BR-03)");
         }
         calculateTotal();
-        // [Lab 5 — Factory] the TicketFactory decides which Ticket subclass each passenger and vehicle gets
+        // [Lab 6 — Factory] the TicketFactory decides which Ticket subclass each passenger and vehicle gets
         for (int i = 0; i < passengers.size(); i++) {
             tickets.add(TicketFactory.createTicket(code + "-P" + (i + 1), passengers.get(i)));
         }
@@ -302,7 +295,7 @@ public class Booking {
 
     /**
      * Paid -> Cancelled: by the customer or the agency, or because the company cancelled the sailing.
-     * The refund amount is given by {@link #calculateRefund(LocalDateTime)}, before this call.
+     * The refund is calculated before this call, by the RefundStrategy of the PaymentController.
      * Also allowed from Held, for an agency CANCEL before the ISSUE (not in 8b).
      */
     public void cancel() {
@@ -361,7 +354,7 @@ public class Booking {
         if (status == BookingStatus.PAID) {
             return fromPassengers;
         }
-        return Math.max(fromPassengers, reservedSeats.getOrDefault(category, 0));
+        return Math.max(fromPassengers, getReservedSeats().getOrDefault(category, 0));
     }
 
     public int unitsOf(VehicleType type) {
@@ -393,6 +386,15 @@ public class Booking {
             }
         }
         return Collections.unmodifiableList(active);
+    }
+
+    /** The total quantity that the RESERVE holds in each category. */
+    public Map<SeatCategory, Integer> getReservedSeats() {
+        Map<SeatCategory, Integer> totals = new EnumMap<>(SeatCategory.class);
+        for (Map.Entry<SeatCategory, Integer> line : reservedLines) {
+            totals.merge(line.getKey(), line.getValue(), Integer::sum);
+        }
+        return totals;
     }
 
     private boolean hasCancelledTicket(Passenger passenger, Vehicle vehicle) {
@@ -439,7 +441,7 @@ public class Booking {
     public Agency getAgency() { return agency; }
     public PromoCode getPromoCode() { return promoCode; }
     public String getAgencyRef() { return agencyRef; }
-    public Map<SeatCategory, Integer> getReservedSeats() { return Collections.unmodifiableMap(reservedSeats); }
+    public List<Map.Entry<SeatCategory, Integer>> getReservedLines() { return Collections.unmodifiableList(reservedLines); }
     public Map<VehicleType, Integer> getReservedVehicles() { return Collections.unmodifiableMap(reservedVehicles); }
     public List<Passenger> getPassengers() { return Collections.unmodifiableList(passengers); }
     public List<Vehicle> getVehicles() { return Collections.unmodifiableList(vehicles); }

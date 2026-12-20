@@ -15,7 +15,7 @@ import gr.tuc.tuclines.persistence.dao.CustomerDAO;
 import gr.tuc.tuclines.persistence.dao.DAOFactory;
 
 /**
- * [Lab 6 — DAO + Abstract Factory] Demo: counterpart of {@code lab.af.dao.demo.Demo}.
+ * [Lab 7 — DAO + Abstract Factory] Demo: counterpart of {@code lab.af.dao.demo.Demo}.
  * <p>
  * Like the lab, every call creates a new factory and a new DAO. The main check is therefore that a
  * new factory and a new DAO see what the previous one stored, just as a new {@code FsRecipeDao}

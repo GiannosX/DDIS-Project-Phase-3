@@ -56,6 +56,14 @@ public abstract class User {
         }
     }
 
+    /** [Lab 7 — DAO] Used only by the FsCustomerDao: the salted hash, never the password (NFR-08). */
+    public String getPasswordHash() { return password; }
+
+    /** [Lab 7 — DAO] Used only by the FsCustomerDao: the hash as it was stored. */
+    public void restorePasswordHash(String passwordHash) {
+        this.password = Objects.requireNonNull(passwordHash, "passwordHash");
+    }
+
     public String getFullName() { return fullName; }
     public String getEmail() { return email; }
 

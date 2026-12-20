@@ -5,7 +5,7 @@ import java.util.List;
 import gr.tuc.tuclines.model.schedule.Sailing;
 
 /**
- * [Lab 6 — DAO] DAO interface for Sailing: counterpart of {@code lab.af.dao.dao.RecipeDAO}.
+ * [Lab 7 — DAO] DAO interface for Sailing: counterpart of {@code lab.af.dao.dao.RecipeDAO}.
  * Key: sailingId, e.g. T101-20270706 (ReadMe §3.1).
  */
 public interface SailingDAO {
@@ -13,7 +13,7 @@ public interface SailingDAO {
 
     List<Sailing> loadSailings();
 
-    // [Lab 6 — DAO] loadRecipe(code) from slide 20; in the FULL code the lookup is done in RecipeManager.getRecipe
+    // [Lab 7 — DAO] loadRecipe(code) from slide 20; in the FULL code the lookup is done in RecipeManager.getRecipe
     Sailing loadSailing(String sailingId);
 
     boolean storeSailing(Sailing sailing);

@@ -21,6 +21,8 @@ import gr.tuc.tuclines.controller.agency.checks.SailingCheck;
 import gr.tuc.tuclines.controller.agency.priority.PriorityPolicy;
 import gr.tuc.tuclines.controller.agency.priority.PriorityPolicyFactory;
 import gr.tuc.tuclines.controller.booking.AgencyBookingBuilder;
+import gr.tuc.tuclines.controller.payment.RefundStrategy;
+import gr.tuc.tuclines.controller.payment.RefundStrategyFactory;
 import gr.tuc.tuclines.integration.NetDataManager.GatewayException;
 import gr.tuc.tuclines.integration.agency.AgencyService;
 import gr.tuc.tuclines.model.agency.Agency;
@@ -48,7 +50,6 @@ import gr.tuc.tuclines.model.policy.BusinessRules;
 import gr.tuc.tuclines.model.policy.OperatingPolicy;
 import gr.tuc.tuclines.model.schedule.FareCategory;
 import gr.tuc.tuclines.model.schedule.Sailing;
-import gr.tuc.tuclines.model.schedule.SailingStatus;
 import gr.tuc.tuclines.model.schedule.Season;
 import gr.tuc.tuclines.persistence.dao.AgencyDAO;
 import gr.tuc.tuclines.persistence.dao.BookingDAO;
@@ -86,9 +87,6 @@ public class AgencyRequestProcessor {
      * Ορίζεται στην πρώτη κλήση, ακόμη κι αν η πρώτη ανάκτηση αποτύχει.
      */
     private LocalDateTime lastSuccessfulTo;
-
-    /** Αποθηκεύει τα accommodations κάθε RESERVE ανά (agencyCode:agencyRef) για αντιστοίχιση στο ISSUE. */
-    private final Map<String, List<AccommodationItem>> reservedAccommodations = new HashMap<>();
 
     /** Αποθηκεύει το mapping passengerIndex -> Passenger και vehicleIndex -> Vehicle για μερικό CANCEL. */
     private final Map<String, Map<Integer, Passenger>> issuedPassengersByRef = new HashMap<>();
@@ -318,7 +316,6 @@ public class AgencyRequestProcessor {
                 .build();
 
         bookingDAO.storeBooking(booking);
-        reservedAccommodations.put(refKey(agency.getCode(), request.getAgencyRef()), request.getAccommodations());
 
         return AgencyResult.accepted(request.getRequestId(), now,
                 booking.getCode(), null, agency.getBalance(), null);
@@ -349,7 +346,6 @@ public class AgencyRequestProcessor {
     private AgencyResult issue(AgencyRequest request, Agency agency, Booking booking, LocalDateTime now) {
         Sailing sailing = booking.getSailing();
         String key = refKey(agency.getCode(), request.getAgencyRef());
-        List<AccommodationItem> reservedAccs = reservedAccommodations.get(key);
 
         // Build & attach passengers
         Map<Integer, Passenger> passengerByIndex = new LinkedHashMap<>();
@@ -358,7 +354,7 @@ public class AgencyRequestProcessor {
         List<SeatAssignment> assignments = new ArrayList<>();
 
         for (PassengerItem pItem : request.getPassengers()) {
-            SeatCategory seatCat = resolveSeatCategoryForPassenger(pItem, reservedAccs, booking);
+            SeatCategory seatCat = resolveSeatCategoryForPassenger(pItem, booking);
             PassengerCategory paxCat = resolvePassengerCategory(pItem.getDiscountCategory());
             Passenger passenger = new Passenger(
                     pItem.getFullName(),
@@ -383,7 +379,7 @@ public class AgencyRequestProcessor {
                 passenger.assignCabin(cabin);
                 assignments.add(new SeatAssignment(pItem.getIndex(), cabin.getNumber()));
             } else if (seatCat == SeatCategory.SEAT && passenger.occupiesSeat()) {
-                assignments.add(new SeatAssignment(pItem.getIndex(), nextSeatLabel(sailing.getId())));
+                assignments.add(new SeatAssignment(pItem.getIndex(), nextSeatLabel(sailing)));
             } else if (passenger.occupiesSeat()) {
                 assignments.add(new SeatAssignment(pItem.getIndex(), "DECK"));
             }
@@ -443,8 +439,6 @@ public class AgencyRequestProcessor {
         Agency agency = agencyDAO.loadAgency(request.getAgencyCode());
         Booking booking = agency.findBooking(request.getAgencyRef());
         Sailing sailing = booking.getSailing();
-        String key = refKey(agency.getCode(), request.getAgencyRef());
-        List<AccommodationItem> reservedAccs = reservedAccommodations.get(key);
 
         if (request.getPassengers().isEmpty()) {
             throw new IllegalArgumentException("ISSUE requires at least one passenger (BR-03)");
@@ -477,7 +471,7 @@ public class AgencyRequestProcessor {
                 throw new IllegalArgumentException("Passenger " + pItem.getIndex()
                         + " category " + paxCat + " requires discountDocument (FR-BK-02)");
             }
-            SeatCategory seatCat = resolveSeatCategoryForPassenger(pItem, reservedAccs, booking);
+            SeatCategory seatCat = resolveSeatCategoryForPassenger(pItem, booking);
 
             paxByIndex.put(pItem.getIndex(), pItem);
             catByIndex.put(pItem.getIndex(), paxCat);
@@ -598,8 +592,7 @@ public class AgencyRequestProcessor {
         if (partial) {
             netRefund = handlePartialCancel(agency, booking, request, now);
         } else {
-            double grossRefund = booking.calculateRefund(now);
-            netRefund = computeAgencyNetRefund(agency, booking, grossRefund);
+            netRefund = computeAgencyNetRefund(agency, booking, now);
             booking.cancel();
         }
 
@@ -654,10 +647,8 @@ public class AgencyRequestProcessor {
             }
         }
 
-        boolean fullRefundEligible = booking.getSailing().getStatus() == SailingStatus.CANCELLED
-                || booking.getSailing().delayMinutes() >= OperatingPolicy.getInstance().getFreeCancelDelayLimit();
-        double refundRate = refundRateFor(booking.getSailing(), now);
-
+        // [Lab 8 — Strategy] ο ίδιος κανόνας με τον PaymentController, εδώ ανά εισιτήριο
+        RefundStrategy strategy = RefundStrategyFactory.getStrategyFor(booking);
         double refundedFare = 0.0;
         double refundedFees = 0.0;
         int cancelledCount = 0;
@@ -670,12 +661,8 @@ public class AgencyRequestProcessor {
                     || (t.getVehicle() != null && cancelVehicles.contains(t.getVehicle()));
             if (match) {
                 double ticketFare = BusinessRules.round2(t.getFare() - t.getDiscount());
-                if (fullRefundEligible) {
-                    refundedFare += ticketFare;
-                    refundedFees += t.getFee();
-                } else {
-                    refundedFare += BusinessRules.round2(ticketFare * refundRate);
-                }
+                refundedFare += strategy.refundFare(booking, ticketFare, now);
+                refundedFees += strategy.refundFee(t.getFee());
                 t.cancel();
                 cancelledCount++;
             }
@@ -695,28 +682,17 @@ public class AgencyRequestProcessor {
     }
 
     /** Υπολογίζει την καθαρή επιστροφή προς το πρακτορείο (αφαιρώντας την αναλογούσα προμήθεια). */
-    private double computeAgencyNetRefund(Agency agency, Booking booking, double grossRefund) {
+    private double computeAgencyNetRefund(Agency agency, Booking booking, LocalDateTime now) {
+        // [Lab 8 — Strategy] η factory διαλέγει τον κανόνα επιστροφής (BR-04 ή BR-05)
+        RefundStrategy strategy = RefundStrategyFactory.getStrategyFor(booking);
+        double grossRefund = strategy.calculateRefund(booking, now);
         if (grossRefund <= 0) {
             return 0.0;
         }
-        boolean includesFees = booking.getSailing().getStatus() == SailingStatus.CANCELLED
-                || booking.getSailing().delayMinutes() >= OperatingPolicy.getInstance().getFreeCancelDelayLimit();
-        double farePortion = includesFees
-                ? BusinessRules.round2(grossRefund - booking.activeFees())
-                : grossRefund;
+        // Η προμήθεια υπολογίζεται μόνο στον ναύλο, όχι στο τέλος (BR-06)
+        double farePortion = BusinessRules.round2(grossRefund - strategy.refundFee(booking.activeFees()));
         double commissionAdjustment = agency.calculateCommission(Math.max(0.0, farePortion));
         return BusinessRules.round2(Math.max(0.0, grossRefund - commissionAdjustment));
-    }
-
-    private static double refundRateFor(Sailing sailing, LocalDateTime now) {
-        Duration until = Duration.between(now, sailing.getEstimatedDeparture());
-        if (until.compareTo(Duration.ofDays(7)) > 0) {
-            return BusinessRules.REFUND_MORE_THAN_7_DAYS;
-        }
-        if (until.compareTo(Duration.ofHours(24)) >= 0) {
-            return BusinessRules.REFUND_7_DAYS_TO_24_HOURS;
-        }
-        return BusinessRules.REFUND_LESS_THAN_24_HOURS;
     }
 
     // ---- SETTLEMENT (FR-AGN-05) ----
@@ -750,9 +726,8 @@ public class AgencyRequestProcessor {
     // Helpers
     // ------------------------------------------------------------------
 
-    private static SeatCategory resolveSeatCategoryForPassenger(PassengerItem pItem,
-                                                                List<AccommodationItem> reservedAccs,
-                                                                Booking booking) {
+    /** Το accommodationIndex του επιβάτη είναι η θέση της γραμμής στο RESERVE της κράτησης. */
+    private static SeatCategory resolveSeatCategoryForPassenger(PassengerItem pItem, Booking booking) {
         Integer accIdx = pItem.getAccommodationIndex();
         if (accIdx == null) {
             // Guide §3.2: accommodationIndex is null for infants without a seat
@@ -763,23 +738,12 @@ public class AgencyRequestProcessor {
             }
             return SeatCategory.DECK;
         }
-        if (reservedAccs != null) {
-            if (accIdx < 0 || accIdx >= reservedAccs.size()) {
-                throw new IllegalArgumentException("Invalid accommodationIndex " + accIdx
-                        + " for passenger " + pItem.getIndex());
-            }
-            SeatCategory cat = reservedAccs.get(accIdx).getCategory();
-            if (cat == null) {
-                throw new IllegalArgumentException("Invalid seat category at accommodationIndex " + accIdx);
-            }
-            return cat;
+        List<Map.Entry<SeatCategory, Integer>> lines = booking.getReservedLines();
+        if (accIdx < 0 || accIdx >= lines.size()) {
+            throw new IllegalArgumentException("Invalid accommodationIndex " + accIdx
+                    + " for passenger " + pItem.getIndex());
         }
-        // Fallback if booking was created without cached AccommodationItem list
-        List<SeatCategory> cats = new ArrayList<>(booking.getReservedSeats().keySet());
-        if (accIdx >= 0 && accIdx < cats.size()) {
-            return cats.get(accIdx);
-        }
-        throw new IllegalArgumentException("Cannot resolve accommodationIndex " + accIdx);
+        return lines.get(accIdx).getKey();
     }
 
     private static PassengerCategory resolvePassengerCategory(String raw) {
@@ -798,13 +762,36 @@ public class AgencyRequestProcessor {
         throw new IllegalStateException("No available " + category + " cabin on " + sailing.getShip().getName());
     }
 
+    /** Ο επόμενος ελεύθερος κωδικός. Τα αποθηκευμένα δεδομένα μπορεί να έχουν ήδη κρατήσεις AGN. */
     private String nextBookingCode() {
-        return String.format("AGN%05d", bookingSequence.getAndIncrement());
+        String code;
+        do {
+            code = String.format("AGN%05d", bookingSequence.getAndIncrement());
+        } while (bookingDAO.loadBooking(code) != null);
+        return code;
     }
 
-    private String nextSeatLabel(String sailingId) {
-        AtomicInteger counter = seatCounterBySailing.computeIfAbsent(sailingId, k -> new AtomicInteger(1));
+    /** Η επόμενη θέση του δρομολογίου. Στην πρώτη κλήση μετρά όσες έχουν ήδη δοθεί σε πρακτορεία. */
+    private String nextSeatLabel(Sailing sailing) {
+        AtomicInteger counter = seatCounterBySailing.get(sailing.getId());
+        if (counter == null) {
+            counter = new AtomicInteger(1 + issuedAgencySeats(sailing));
+            seatCounterBySailing.put(sailing.getId(), counter);
+        }
         return "S" + counter.getAndIncrement();
+    }
+
+    private static int issuedAgencySeats(Sailing sailing) {
+        int seats = 0;
+        for (Booking b : sailing.getBookings()) {
+            for (Ticket t : b.getTickets()) {
+                if (b.getAgency() != null && t.getPassenger() != null && t.getPassenger().occupiesSeat()
+                        && t.getPassenger().getSeatCategory() == SeatCategory.SEAT) {
+                    seats++;
+                }
+            }
+        }
+        return seats;
     }
 
     private static String refKey(String agencyCode, String agencyRef) {

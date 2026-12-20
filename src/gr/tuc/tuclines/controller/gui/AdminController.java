@@ -20,19 +20,22 @@ import gr.tuc.tuclines.model.fleet.Ship;
 import gr.tuc.tuclines.model.users.Administrator;
 import gr.tuc.tuclines.view.MainFrame;
 import gr.tuc.tuclines.view.Ui;
+import gr.tuc.tuclines.view.admin.FleetView;
 import gr.tuc.tuclines.view.admin.PolicyView;
 import gr.tuc.tuclines.view.admin.ScheduleView;
 import gr.tuc.tuclines.view.admin.SimulationView;
 
 /**
- * Controller των οθονών διαχειριστή: δρομολόγια (FR-ADM-02, 07, 08), πολιτική (FR-ADM-04, 09),
- * προσομοίωση (FR-SIM-01..03). Η προσομοίωση τρέχει σε {@link SwingWorker}: κάθε βήμα
+ * Controller των οθονών διαχειριστή: δρομολόγια (FR-ADM-02, 07, 08), στόλος και ναύλοι
+ * (FR-ADM-01, 05, 06), πολιτική (FR-ADM-04, 09), προσομοίωση (FR-SIM-01..03). Η προσομοίωση τρέχει σε {@link SwingWorker}: κάθε βήμα
  * δημοσιεύεται ({@code publish}) και εμφανίζεται αμέσως, χωρίς να «παγώνει» το παράθυρο.
  */
 public class AdminController implements ActionListener {
 
     /** Παύση ανάμεσα στα βήματα, για να προλαβαίνει ο χρήστης να βλέπει τα αποτελέσματα. */
     private static final long STEP_PAUSE_MS = 400;
+
+    private static final String UNDO_HINT = "Αναιρείται από την καρτέλα «Δρομολόγια».";
 
     private final MainFrame view;
     private final TucLinesFacade facade;
@@ -51,6 +54,7 @@ public class AdminController implements ActionListener {
         view.getScheduleView().addButtonObserver(this);
         view.getPolicyView().addButtonObserver(this);
         view.getSimulationView().addButtonObserver(this);
+        view.getFleetView().addButtonObserver(this);
         // FR-SIM-03: οι ειδοποιήσεις κάθε βήματος φαίνονται στο log της προσομοίωσης.
         notifications.addListener(this::onNotification);
     }
@@ -101,6 +105,15 @@ public class AdminController implements ActionListener {
                 case "CancelSailing":
                     cancelSailing();
                     break;
+                case "SaveCapacity":
+                    saveCapacity();
+                    break;
+                case "SaveFare":
+                    saveFare();
+                    break;
+                case "CreateSailings":
+                    createSailings();
+                    break;
                 case "SavePolicy":
                     savePolicy();
                     break;
@@ -112,6 +125,9 @@ public class AdminController implements ActionListener {
                     break;
                 case "SimStep":
                     runSimulation(1);
+                    break;
+                case "SimPause":
+                    togglePause();
                     break;
                 case "SimStop":
                     stopSimulation();
@@ -131,10 +147,11 @@ public class AdminController implements ActionListener {
     // Δρομολόγια
     // ------------------------------------------------------------------
 
-    /** Πίνακας δρομολογίων και ιστορικό αλλαγών. */
+    /** Πίνακας δρομολογίων, ιστορικό αλλαγών και στόλος. */
     private void showSchedule() {
         view.getScheduleView().showSailings(facade.getSailings());
         view.getScheduleView().showHistory(facade.changeHistory());
+        view.getFleetView().showFleet(facade.getShips(), facade.getRoutes(), facade.getTemplates());
     }
 
     private Sailing selectedSailing() {
@@ -191,18 +208,55 @@ public class AdminController implements ActionListener {
         view.showDialogMessage("Το " + s.getId() + " ακυρώθηκε. Επιστροφές σε " + refunded + " κρατήσεις.");
     }
 
-    /** [Lab 10 — Command] Αναίρεση της επιλεγμένης αλλαγής και όσων ακολούθησαν, όπως στο SwingCalculator. */
+    /** [Lab 10 — Command] Όπως η undoOperationsAfterIndex: αναιρεί ό,τι έγινε μετά από την επιλεγμένη αλλαγή. */
     private void undoChanges() {
         int index = view.getScheduleView().getSelectedChange();
-        if (index < 0) {
-            view.showError("Δεν υπάρχει αλλαγή για αναίρεση.");
-            return;
-        }
         try {
             facade.undoChanges(index);
         } finally {
             showSchedule(); // σε αποτυχία μπορεί να έχουν ήδη αναιρεθεί οι νεότερες αλλαγές
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Στόλος, ναύλοι, νέα δρομολόγια
+    // ------------------------------------------------------------------
+
+    /** FR-ADM-05 */
+    private void saveCapacity() {
+        FleetView f = view.getFleetView();
+        Ship ship = f.getSelectedShip();
+        if (ship == null) {
+            throw new IllegalStateException("Επιλέξτε πλοίο.");
+        }
+        facade.changeCapacity(ship, f.getDeckSeats(), f.getNumberedSeats(), f.getCarSpaces(),
+                f.getMotorcycleSpaces(), f.getTruckSpaces());
+        showSchedule();
+        view.showDialogMessage("Η χωρητικότητα του πλοίου " + ship.getName() + " άλλαξε.\n" + UNDO_HINT);
+    }
+
+    /** FR-ADM-06 */
+    private void saveFare() {
+        FleetView f = view.getFleetView();
+        if (f.getSelectedRoute() == null) {
+            throw new IllegalStateException("Επιλέξτε γραμμή.");
+        }
+        facade.changeFare(f.getSelectedRoute(), f.getCategory(), f.getSeason(), Ui.parseMoney(f.getPrice()));
+        showSchedule();
+        view.showDialogMessage("Ο νέος ναύλος ισχύει για τις νέες κρατήσεις.\n" + UNDO_HINT);
+    }
+
+    /** FR-ADM-01, [Lab 9 — Prototype]: τα νέα δρομολόγια γίνονται από αντίγραφο του προτύπου. */
+    private void createSailings() {
+        FleetView f = view.getFleetView();
+        if (f.getSelectedTemplate() == null) {
+            throw new IllegalStateException("Επιλέξτε πρότυπο.");
+        }
+        int created = facade.createSailings(f.getSelectedTemplate(), f.getNewCode(),
+                Ui.parseTime(f.getDepartureTime()), Ui.parseDate(f.getFrom()), Ui.parseDate(f.getTo()));
+        showSchedule();
+        view.showDialogMessage("Δημιουργήθηκαν " + created + " δρομολόγια με κωδικό "
+                + f.getNewCode().trim().toUpperCase() + ".");
     }
 
     // ------------------------------------------------------------------
@@ -243,6 +297,10 @@ public class AdminController implements ActionListener {
             protected Void doInBackground() throws Exception {
                 int done = 0;
                 while (!isCancelled() && done < maxSteps && facade.hasNextStep()) {
+                    facade.awaitTurn(); // [Lab 10 — Monitor Object] περιμένει εδώ όσο ισχύει η παύση
+                    if (isCancelled()) {
+                        break; // διακοπή μέσα στην παύση
+                    }
                     stepping = true;
                     List<String> lines;
                     try {
@@ -303,6 +361,23 @@ public class AdminController implements ActionListener {
         if (worker != null) {
             worker.cancel(false);
         }
+        facade.resumeSimulation(); // αν ήταν σε παύση, το νήμα ξυπνά για να τελειώσει
+    }
+
+    /**
+     * [Lab 10 — Monitor Object] Όπως τα κουμπιά του SwingNumPad: το Swing thread αλλάζει την
+     * κατάσταση και ξυπνά το νήμα που περιμένει.
+     */
+    private void togglePause() {
+        SimulationView sv = view.getSimulationView();
+        boolean pause = !sv.isPaused();
+        if (pause) {
+            facade.pauseSimulation();
+        } else {
+            facade.resumeSimulation();
+        }
+        sv.setPaused(pause);
+        sv.appendLog(Collections.singletonList(pause ? "=== Παύση ===" : "=== Συνέχεια ==="));
     }
 
     private void onNotification(Notification n) {
