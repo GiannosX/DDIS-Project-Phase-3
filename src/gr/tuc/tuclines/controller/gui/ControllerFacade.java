@@ -1,0 +1,563 @@
+package gr.tuc.tuclines.controller.gui;
+
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import gr.tuc.tuclines.controller.account.AccountController;
+import gr.tuc.tuclines.controller.agency.AgencyRequestProcessor;
+import gr.tuc.tuclines.controller.booking.BookingController;
+import gr.tuc.tuclines.controller.booking.FareCalculator;
+import gr.tuc.tuclines.controller.notification.NotificationService;
+import gr.tuc.tuclines.controller.operations.CheckInController;
+import gr.tuc.tuclines.controller.operations.ScheduleController;
+import gr.tuc.tuclines.controller.payment.PaymentController;
+import gr.tuc.tuclines.controller.payment.RefundStrategyFactory;
+import gr.tuc.tuclines.controller.simulation.SimulationClock;
+import gr.tuc.tuclines.controller.simulation.SimulationEngine;
+import gr.tuc.tuclines.controller.simulation.SimulationEngine.SailingChange;
+import gr.tuc.tuclines.controller.simulation.SimulationEngine.StepHooks;
+import gr.tuc.tuclines.controller.simulation.SimulationEngine.StepResult;
+import gr.tuc.tuclines.integration.agency.AgencyService;
+import gr.tuc.tuclines.integration.payment.PaymentProvider;
+import gr.tuc.tuclines.integration.weather.WeatherService;
+import gr.tuc.tuclines.model.agency.AgencyResult;
+import gr.tuc.tuclines.model.booking.Booking;
+import gr.tuc.tuclines.model.booking.BookingStatus;
+import gr.tuc.tuclines.model.booking.Passenger;
+import gr.tuc.tuclines.model.booking.SalesChannel;
+import gr.tuc.tuclines.model.booking.SeatCategory;
+import gr.tuc.tuclines.model.booking.Ticket;
+import gr.tuc.tuclines.model.booking.Vehicle;
+import gr.tuc.tuclines.model.finance.PaymentMethod;
+import gr.tuc.tuclines.model.finance.PromoCode;
+import gr.tuc.tuclines.model.fleet.Cabin;
+import gr.tuc.tuclines.model.fleet.Port;
+import gr.tuc.tuclines.model.fleet.Ship;
+import gr.tuc.tuclines.model.notification.NotificationChannel;
+import gr.tuc.tuclines.model.policy.OperatingPolicy;
+import gr.tuc.tuclines.model.schedule.Sailing;
+import gr.tuc.tuclines.model.schedule.SailingStatus;
+import gr.tuc.tuclines.model.users.Administrator;
+import gr.tuc.tuclines.model.users.Customer;
+import gr.tuc.tuclines.model.users.PortEmployee;
+import gr.tuc.tuclines.persistence.dao.DAOFactory;
+
+/**
+ * Το {@link TucLinesFacade} πάνω στους πραγματικούς controllers. Κάθε μέθοδος καλεί τον controller
+ * που έχει την ευθύνη και μεταφράζει το αποτέλεσμα σε ό,τι χρειάζεται η οθόνη. Κανόνες (ναύλοι,
+ * επιστροφές, καταστάσεις) δεν υπάρχουν εδώ.
+ * <p>
+ * Οι μέθοδοι που αλλάζουν δεδομένα είναι synchronized: η προσομοίωση τρέχει σε δικό της νήμα
+ * (SwingWorker) και δεν πρέπει να μπλέκεται με μια κράτηση που γίνεται την ίδια στιγμή (NFR-07).
+ * <p>
+ * [Lab 10 — Observer] ConcreteObserver του {@link SimulationEngine}: από κάθε {@link StepResult}
+ * φτιάχνει τις γραμμές που δείχνει η οθόνη της προσομοίωσης (FR-SIM-03).
+ */
+public class ControllerFacade implements TucLinesFacade, SimulationEngine.SimulationObserver {
+
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd/MM HH:mm");
+
+    private final DAOFactory dao = DAOFactory.getDAOFactory();
+    private final SimulationClock clock = SimulationClock.getInstance();
+
+    private final AccountController accounts;
+    private final BookingController bookings;
+    private final PaymentController payments;
+    private final ScheduleController schedule;
+    private final CheckInController checkIn = new CheckInController();
+    private final AgencyRequestProcessor agencies;
+    private final SimulationEngine engine;
+
+    // Δεν έχουν DAO, γιατί δεν υπάρχουν στα αρχεία του παλιού προγράμματος (δες DemoData).
+    private final List<Administrator> administrators = new ArrayList<>();
+    private final List<PortEmployee> employees = new ArrayList<>();
+    private final Map<String, PromoCode> promoCodes = new HashMap<>();
+
+    /** Με ποια μέθοδο πληρώθηκε κάθε κράτηση: εκεί γίνεται η επιστροφή (FR-PAY-02). */
+    private final Map<Booking, PaymentMethod> paidWith = new HashMap<>();
+
+    private LocalDateTime suggestedEnd;
+    /** Ως εδώ έχουν προχωρήσει τα δρομολόγια. null πριν από το πρώτο βήμα. */
+    private LocalDateTime simulatedUntil;
+    private int stepNumber;
+    /** Λήξεις δεσμεύσεων και αιτήματα πρακτορείων του βήματος που τρέχει. */
+    private final List<String> stepNotes = new ArrayList<>();
+    private final List<String> stepLines = new ArrayList<>();
+
+    public ControllerFacade(NotificationService notifications, PaymentProvider paymentProvider,
+                            AgencyService agencyService, WeatherService weatherService) {
+        accounts = new AccountController(dao);
+        bookings = new BookingController(dao);
+        payments = new PaymentController(paymentProvider, dao, agencyService, notifications);
+        schedule = new ScheduleController(notifications, payments);
+        agencies = new AgencyRequestProcessor(agencyService);
+
+        StepHooks hooks = new StepHooks(
+                now -> noteExpired(bookings.expireHolds(now)),
+                now -> agencies.expireHolds(now),
+                (from, to) -> processAgencies(from, to),
+                (from, to) -> agencyService.flushOutbox());
+        engine = new SimulationEngine(weatherService, hooks, payments, notifications);
+        engine.attach(this);
+    }
+
+    // ------------------------------------------------------------------
+    // Αρχικά δεδομένα (App, DemoData)
+    // ------------------------------------------------------------------
+
+    /**
+     * Η ώρα που δείχνει το σύστημα στην αρχή, και το τέλος που προτείνει η οθόνη προσομοίωσης.
+     * Καλείται μία φορά, μετά τη φόρτωση των δρομολογίων και πριν ανοίξει το παράθυρο.
+     */
+    public synchronized void setSimulationPeriod(LocalDateTime start, LocalDateTime end) {
+        clock.set(start);
+        suggestedEnd = end;
+        completePastSailings(start);
+    }
+
+    public void addAdministrator(Administrator administrator) {
+        administrators.add(administrator);
+    }
+
+    public void addEmployee(PortEmployee employee) {
+        employees.add(employee);
+    }
+
+    public void addPromoCode(PromoCode promoCode) {
+        promoCodes.put(promoCode.getCode().toUpperCase(), promoCode);
+    }
+
+    // ------------------------------------------------------------------
+    // Λογαριασμοί → AccountController
+    // ------------------------------------------------------------------
+
+    @Override
+    public Customer loginCustomer(String email, String password) {
+        return accounts.login(email, password)
+                .orElseThrow(() -> new IllegalArgumentException("Λάθος email ή κωδικός."));
+    }
+
+    @Override
+    public Customer register(String fullName, String email, String password, String mobile,
+                             NotificationChannel channel) {
+        Customer customer = accounts.register(fullName, email, password, mobile, channel);
+        accounts.logout(); // μετά την εγγραφή η οθόνη ζητά σύνδεση
+        return customer;
+    }
+
+    @Override
+    public Administrator loginAdmin(String email, String password) {
+        for (Administrator a : administrators) {
+            if (a.getEmail().equalsIgnoreCase(email.trim()) && a.checkPassword(password)) {
+                return a;
+            }
+        }
+        throw new IllegalArgumentException("Λάθος email ή κωδικός διαχειριστή.");
+    }
+
+    @Override
+    public PortEmployee loginEmployee(String email, String password) {
+        for (PortEmployee e : employees) {
+            if (e.getEmail().equalsIgnoreCase(email.trim()) && e.checkPassword(password)) {
+                return e;
+            }
+        }
+        throw new IllegalArgumentException("Λάθος email ή κωδικός υπαλλήλου.");
+    }
+
+    @Override
+    public void logout() {
+        accounts.logout();
+    }
+
+    @Override
+    public void addPaymentMethod(Customer customer, PaymentMethod method) {
+        accounts.addPaymentMethod(customer, method);
+    }
+
+    @Override
+    public void removePaymentMethod(Customer customer, PaymentMethod method) {
+        accounts.removePaymentMethod(customer, method);
+    }
+
+    @Override
+    public List<Booking> myBookings(Customer customer) {
+        return accounts.getMyBookings(customer);
+    }
+
+    // ------------------------------------------------------------------
+    // Κράτηση → BookingController, PaymentController
+    // ------------------------------------------------------------------
+
+    @Override
+    public List<Port> getPorts() {
+        return new ArrayList<>(dao.getPortDAO().loadPorts());
+    }
+
+    @Override
+    public synchronized List<Sailing> search(Port from, Port to, LocalDate date) {
+        if (from == null || to == null) {
+            throw new IllegalArgumentException("Επιλέξτε λιμάνι αναχώρησης και άφιξης.");
+        }
+        if (from == to) {
+            throw new IllegalArgumentException("Το λιμάνι αναχώρησης και άφιξης είναι το ίδιο.");
+        }
+        return bookings.search(from.getCode(), to.getCode(), date, clock.now());
+    }
+
+    @Override
+    public synchronized List<Cabin> availableCabins(Sailing sailing, SeatCategory category) {
+        return sailing.getShip().getCabins().stream()
+                .filter(c -> c.category() == category && c.isAvailable(sailing))
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public synchronized Booking hold(Customer customer, Sailing sailing, List<PassengerData> passengerData,
+                                     List<VehicleData> vehicleData) {
+        if (passengerData.isEmpty()) {
+            throw new IllegalArgumentException("Προσθέστε τουλάχιστον έναν επιβάτη (BR-03).");
+        }
+        List<Passenger> passengers = new ArrayList<>();
+        Map<Passenger, Cabin> cabins = new LinkedHashMap<>();
+        for (PassengerData d : passengerData) {
+            if (d.seatCategory.isCabin() && d.cabin == null) {
+                throw new IllegalArgumentException("Επιλέξτε καμπίνα για: " + d.fullName + " (FR-BK-08).");
+            }
+            Passenger p = new Passenger(d.fullName, d.idNumber, d.category, d.seatCategory,
+                    d.discountDocNumber, d.needsAssistance);
+            passengers.add(p);
+            if (d.cabin != null) {
+                cabins.put(p, d.cabin);
+            }
+        }
+        List<Vehicle> vehicles = new ArrayList<>();
+        for (VehicleData v : vehicleData) {
+            vehicles.add(new Vehicle(v.type, v.licensePlate, passengers.get(v.driverIndex)));
+        }
+        return bookings.createBooking(sailing, customer, SalesChannel.WEB, passengers, cabins, vehicles,
+                null, clock.now());
+    }
+
+    @Override
+    public synchronized void expireHold(Booking booking) {
+        bookings.expireHold(booking);
+    }
+
+    @Override
+    public synchronized boolean applyPromo(Booking booking, String code) {
+        PromoCode promo = promoCodes.get(code.trim().toUpperCase());
+        return promo != null && bookings.applyPromoCode(booking, promo, clock.now());
+    }
+
+    @Override
+    public CostBreakdown cost(Booking booking) {
+        FareCalculator.Breakdown b = bookings.getCostBreakdown(booking);
+        int tickets = booking.getPassengers().size() + booking.getVehicles().size();
+        return new CostBreakdown(b.baseFare(), b.discount(), b.fees(), tickets, b.total());
+    }
+
+    @Override
+    public synchronized void pay(Booking booking, PaymentMethod method) {
+        if (method == null || !method.isValid()) {
+            throw new IllegalArgumentException("Μη έγκυρα στοιχεία πληρωμής.");
+        }
+        if (!payments.pay(booking, method, clock.now())) {
+            throw new IllegalStateException(booking.getStatus() == BookingStatus.EXPIRED
+                    ? "Ο χρόνος δέσμευσης έληξε. Κάντε ξανά την κράτηση."
+                    : "Η πληρωμή απορρίφθηκε από τον πάροχο.");
+        }
+        paidWith.put(booking, method);
+    }
+
+    @Override
+    public double refundPreview(Booking booking) {
+        // [Lab 8 — Strategy] ο ίδιος κανόνας που θα εφαρμόσει ο PaymentController στην ακύρωση
+        return RefundStrategyFactory.getStrategyFor(booking).calculateRefund(booking, clock.now());
+    }
+
+    @Override
+    public synchronized double cancelBooking(Booking booking) {
+        if (booking.getStatus() != BookingStatus.PAID) {
+            throw new IllegalStateException("Η κράτηση " + booking.getCode() + " δεν μπορεί να ακυρωθεί ("
+                    + booking.getStatus() + ").");
+        }
+        return payments.cancelAndRefund(booking, paidWith.get(booking), clock.now());
+    }
+
+    // ------------------------------------------------------------------
+    // Διαχειριστής → ScheduleController, OperatingPolicy
+    // ------------------------------------------------------------------
+
+    @Override
+    public synchronized List<Sailing> getSailings() {
+        LocalDateTime since = clock.now().minusDays(1);
+        return dao.getSailingDAO().loadSailings().stream()
+                .filter(s -> s.getEstimatedDeparture().isAfter(since))
+                .sorted(Comparator.comparing(Sailing::getEstimatedDeparture).thenComparing(Sailing::getId))
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<Ship> getShips() {
+        return new ArrayList<>(dao.getShipDAO().loadShips());
+    }
+
+    @Override
+    public synchronized void changeSailingTime(Sailing sailing, LocalDateTime newDeparture) {
+        if (newDeparture.isBefore(clock.now())) {
+            throw new IllegalArgumentException("Η νέα ώρα είναι πριν από την τρέχουσα ώρα του συστήματος ("
+                    + clock.now().format(TIME) + ").");
+        }
+        require(schedule.changeDepartureTime(sailing.getId(), newDeparture), sailing);
+    }
+
+    @Override
+    public synchronized void delaySailing(Sailing sailing, LocalDateTime newDeparture) {
+        if (!newDeparture.isAfter(sailing.getEstimatedDeparture())) {
+            throw new IllegalArgumentException("Η νέα ώρα πρέπει να είναι μετά την τρέχουσα εκτιμώμενη.");
+        }
+        require(schedule.delaySailing(sailing.getId(), newDeparture), sailing);
+    }
+
+    @Override
+    public synchronized boolean changeSailingShip(Sailing sailing, Ship ship) {
+        return schedule.changeShip(sailing.getId(), ship.getCode());
+    }
+
+    @Override
+    public synchronized int cancelSailing(Sailing sailing) {
+        // Μετράμε πριν από την ακύρωση: μετά καμία κράτηση δεν είναι PAID.
+        int paid = (int) sailing.getBookings().stream().filter(b -> b.getStatus() == BookingStatus.PAID).count();
+        require(schedule.cancelSailing(sailing.getId()), sailing);
+        return paid;
+    }
+
+    /** Ο ScheduleController επιστρέφει false όταν η κατάσταση του δρομολογίου δεν επιτρέπει την αλλαγή. */
+    private static void require(boolean changed, Sailing sailing) {
+        if (!changed) {
+            throw new IllegalStateException("Το " + sailing.getId() + " δεν αλλάζει πλέον (κατάσταση: "
+                    + sailing.getStatus() + ").");
+        }
+    }
+
+    @Override
+    public List<String> changeHistory() {
+        return schedule.getHistory().stream().map(Object::toString).collect(Collectors.toList());
+    }
+
+    @Override
+    public synchronized void undoChanges(int index) {
+        if (!schedule.undoAfter(index - 1)) {
+            throw new IllegalStateException("Η αλλαγή δεν αναιρείται πλέον: το δρομολόγιο έχει προχωρήσει "
+                    + "ή οι κρατήσεις δεν χωρούν στο προηγούμενο πλοίο.");
+        }
+    }
+
+    @Override
+    public List<String> getPriorityPolicies() {
+        return Arrays.asList("FIFO", "COMMISSION", "CREDIT_LIMIT"); // τα ονόματα του PriorityPolicyFactory
+    }
+
+    @Override
+    public void updatePolicy(int cancelDelayLimit, int freeCancelDelayLimit, int warningBeaufortLimit,
+                             int holdDuration, String agencyPriority) {
+        OperatingPolicy.getInstance().update(cancelDelayLimit, freeCancelDelayLimit, warningBeaufortLimit,
+                holdDuration, agencyPriority);
+    }
+
+    // ------------------------------------------------------------------
+    // Προσομοίωση → SimulationEngine
+    // ------------------------------------------------------------------
+
+    @Override
+    public synchronized void startSimulation(LocalDateTime from, LocalDateTime to) {
+        if (!to.isAfter(from)) {
+            throw new IllegalArgumentException("Η λήξη πρέπει να είναι μετά την έναρξη.");
+        }
+        if (Duration.between(from, to).toMinutes() % 60 != 0) {
+            throw new IllegalArgumentException("Η διάρκεια της προσομοίωσης πρέπει να είναι σε ακέραιες ώρες.");
+        }
+        if (simulatedUntil != null && from.isBefore(simulatedUntil)) {
+            throw new IllegalArgumentException("Η προσομοίωση έχει ήδη φτάσει στις " + simulatedUntil.format(TIME)
+                    + " και τα δρομολόγια δεν γυρίζουν πίσω.\nΣυνεχίστε από εκεί, ή ανοίξτε ξανά την εφαρμογή.");
+        }
+        completePastSailings(from);
+        engine.start(from, to);
+        stepNumber = 0;
+    }
+
+    /**
+     * Όσα αναχώρησαν πριν από την έναρξη περνούν στην τελική τους κατάσταση. Θα το έκανε και το
+     * πρώτο βήμα, αλλά έτσι δείχνει μόνο ό,τι αλλάζει μέσα στην ώρα του.
+     */
+    private void completePastSailings(LocalDateTime from) {
+        for (Sailing s : dao.getSailingDAO().loadSailings()) {
+            if (s.getEstimatedDeparture().isBefore(from) && checkIn.update(s, from)) {
+                dao.getSailingDAO().storeSailing(s);
+            }
+        }
+    }
+
+    @Override
+    public boolean hasNextStep() {
+        return engine.hasNext();
+    }
+
+    @Override
+    public synchronized List<String> step() {
+        stepLines.clear();
+        if (engine.hasNext()) {
+            // Ο engine προχωρά το ρολόι μόνο όταν πετύχει το βήμα. Το προχωράμε από πριν, ώστε οι
+            // ειδοποιήσεις του βήματος να έχουν τη δική του ώρα, και σε αποτυχία το γυρίζουμε πίσω.
+            LocalDateTime before = clock.now();
+            clock.advance(Duration.ofHours(1));
+            try {
+                engine.step(); // στο τέλος του βήματος ο engine καλεί την update
+            } catch (RuntimeException e) {
+                clock.set(before);
+                throw e;
+            }
+        }
+        return new ArrayList<>(stepLines);
+    }
+
+    @Override
+    public LocalDateTime currentTime() {
+        return clock.now();
+    }
+
+    @Override
+    public LocalDateTime suggestedSimulationEnd() {
+        return suggestedEnd;
+    }
+
+    /** [Lab 10 — Observer] Καλείται από τον {@link SimulationEngine} μετά από κάθε βήμα. */
+    @Override
+    public void update(StepResult result) {
+        simulatedUntil = result.to();
+        stepNumber++;
+        stepLines.add("── Βήμα " + stepNumber + " · " + result.to().format(TIME) + " ──");
+        if (result.weatherReports() > 0) {
+            stepLines.add("  Νέα δελτία καιρού: " + result.weatherReports());
+        }
+        stepLines.addAll(stepNotes);
+        stepNotes.clear();
+        for (SailingChange c : result.changes()) {
+            if (c.before() != c.after() || c.weatherChanged() || c.warning()) {
+                stepLines.add("  " + describe(c));
+            }
+        }
+        if (stepLines.size() == 1) {
+            stepLines.add("  (καμία αλλαγή)");
+        }
+    }
+
+    private static String describe(SailingChange c) {
+        StringBuilder sb = new StringBuilder(c.sailingId()).append(':');
+        if (c.before() != c.after()) {
+            sb.append(' ').append(c.before()).append(" → ").append(c.after());
+        }
+        if (c.cancelled()) {
+            sb.append(" λόγω καιρού (επιστροφή 100%)");
+        } else if (c.weatherChanged()) {
+            sb.append(" νέα αναχώρηση ").append(c.estimatedDeparture().format(TIME));
+            if (c.freeCancellationAllowed()) {
+                sb.append(" (δωρεάν ακύρωση)");
+            }
+        }
+        if (c.warning()) {
+            sb.append(" πιθανή διαταραχή λόγω ανέμων");
+        }
+        return sb.toString();
+    }
+
+    private void noteExpired(List<Booking> expired) {
+        for (Booking b : expired) {
+            stepNotes.add("  Λήξη δέσμευσης κράτησης " + b.getCode());
+        }
+    }
+
+    private void processAgencies(LocalDateTime from, LocalDateTime to) {
+        for (AgencyResult r : agencies.processStep(from, to)) {
+            stepNotes.add("  Αίτημα πρακτορείου " + r.getRequestId() + ": " + r.getStatus()
+                    + (r.getBookingCode() != null ? " (κράτηση " + r.getBookingCode() + ")" : "")
+                    + (r.getReason() != null ? " – " + r.getReason() : ""));
+        }
+        if (agencies.getLastSuccessfulTo().isBefore(to)) {
+            stepNotes.add("  (!) Το Agency Service δεν απάντησε. Τα αιτήματα θα ζητηθούν ξανά στο επόμενο βήμα.");
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Υπάλληλος λιμένα → CheckInController
+    // ------------------------------------------------------------------
+
+    @Override
+    public synchronized List<Sailing> sailingsFor(PortEmployee employee) {
+        LocalDateTime now = clock.now();
+        return getSailings().stream()
+                .filter(s -> s.getRoute().getDeparturePort() == employee.getPort())
+                .filter(s -> s.isPreDeparture() || s.getStatus() == SailingStatus.DELAYED)
+                .filter(s -> !s.getEstimatedDeparture().isBefore(now)
+                        && s.getEstimatedDeparture().isBefore(now.plusDays(2)))
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public synchronized List<Passenger> passengersOf(PortEmployee employee, Sailing sailing) {
+        employee.getPassengerList(sailing); // ελέγχει το λιμάνι του υπαλλήλου (NFR-08)
+        return sailing.getBookings().stream()
+                .filter(b -> b.getStatus() == BookingStatus.PAID)
+                .flatMap(b -> b.getActivePassengers().stream())
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public synchronized List<Vehicle> vehiclesOf(PortEmployee employee, Sailing sailing) {
+        employee.getPassengerList(sailing); // ελέγχει το λιμάνι του υπαλλήλου (NFR-08)
+        return sailing.getBookings().stream()
+                .filter(b -> b.getStatus() == BookingStatus.PAID)
+                .flatMap(b -> b.getActiveVehicles().stream())
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public synchronized void checkInPassenger(PortEmployee employee, Passenger passenger) {
+        if (passenger.isBoarded()) {
+            throw new IllegalStateException(passenger.getFullName() + ": έχει ήδη επιβιβαστεί.");
+        }
+        for (Ticket t : passenger.getBooking().getTickets()) {
+            if (t.getPassenger() == passenger) {
+                checkIn(employee, passenger.getBooking(), t);
+            }
+        }
+    }
+
+    @Override
+    public synchronized void checkInVehicle(PortEmployee employee, Vehicle vehicle) {
+        if (vehicle.isBoarded()) {
+            throw new IllegalStateException("Το όχημα " + vehicle.getLicensePlate() + " έχει ήδη επιβιβαστεί.");
+        }
+        for (Ticket t : vehicle.getBooking().getTickets()) {
+            if (t.getVehicle() == vehicle) {
+                checkIn(employee, vehicle.getBooking(), t);
+            }
+        }
+    }
+
+    private void checkIn(PortEmployee employee, Booking booking, Ticket ticket) {
+        checkIn.checkIn(employee, booking.getSailing(), ticket.getNumber(), clock.now());
+        dao.getBookingDAO().storeBooking(booking);
+    }
+}

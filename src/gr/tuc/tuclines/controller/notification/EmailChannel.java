@@ -2,10 +2,14 @@ package gr.tuc.tuclines.controller.notification;
 
 import gr.tuc.tuclines.model.notification.Notification;
 
+/** Προσομοιωμένη αποστολή email: καταγραφή στο log. */
 public class EmailChannel implements ChannelSender {
 
     @Override
     public void send(Notification notification) {
-        // TODO: προσομοίωση αποστολής (π.χ. καταγραφή στο log)
+        String to = notification.getCustomer() != null
+                ? notification.getCustomer().getEmail()
+                : notification.getAgency().getCode();
+        System.out.println("[EMAIL → " + to + "] " + notification.getType() + ": " + notification.getText());
     }
 }

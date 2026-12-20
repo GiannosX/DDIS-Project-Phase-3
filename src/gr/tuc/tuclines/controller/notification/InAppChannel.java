@@ -2,10 +2,14 @@ package gr.tuc.tuclines.controller.notification;
 
 import gr.tuc.tuclines.model.notification.Notification;
 
+/**
+ * Ειδοποίηση μέσα στην εφαρμογή. Δεν χρειάζεται εξωτερική αποστολή: η Notification έχει ήδη
+ * μπει στη λίστα του πελάτη και φαίνεται στην οθόνη «Ειδοποιήσεις» (NotificationsView).
+ */
 public class InAppChannel implements ChannelSender {
 
     @Override
     public void send(Notification notification) {
-        // TODO: προσομοίωση αποστολής (π.χ. καταγραφή στο log)
+        System.out.println("[IN-APP] " + notification.getType() + ": " + notification.getText());
     }
 }

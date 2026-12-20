@@ -14,6 +14,7 @@ import gr.tuc.tuclines.controller.simulation.SimulationClock;
 import gr.tuc.tuclines.model.booking.Booking;
 import gr.tuc.tuclines.model.fleet.Ship;
 import gr.tuc.tuclines.model.notification.NotificationType;
+import gr.tuc.tuclines.model.policy.OperatingPolicy;
 import gr.tuc.tuclines.model.schedule.Fare;
 import gr.tuc.tuclines.model.schedule.FareCategory;
 import gr.tuc.tuclines.model.schedule.Route;
@@ -205,6 +206,33 @@ public class ScheduleController {
             return false;
         }
         System.out.println("Sailing " + sailingId + " now departs at " + newDeparture + ".");
+        return true;
+    }
+
+    /**
+     * Delay by hand, to try FR-OPS-03, FR-OPS-06 and FR-PAY-04 without a sailing ban. It is not a
+     * command (no undo): the next simulation step lifts it, because WeatherPolicyEngine finds no ban.
+     */
+    public boolean delaySailing(String sailingId, LocalDateTime newDeparture) {
+        Sailing sailing = sailingDAO.loadSailing(sailingId);
+        if (sailing == null) {
+            System.out.println("Could not find sailing " + sailingId + ".");
+            return false;
+        }
+        try {
+            sailing.delay(newDeparture);
+        } catch (IllegalStateException e) {
+            System.out.println("Sailing " + sailingId + " not delayed: the sailing is " + sailing.getStatus() + ".");
+            return false;
+        }
+        sailingDAO.storeSailing(sailing);
+        if (sailing.delayMinutes() >= OperatingPolicy.getInstance().getCancelDelayLimit()) {
+            return cancelSailing(sailingId);   // FR-OPS-03
+        }
+        String text = "Sailing " + sailingId + " (" + sailing.getRoute().code() + ") is delayed until "
+                + newDeparture + ".";
+        sendNotifications(NotificationType.DELAY, sailing, activeBookings(sailing), text);
+        System.out.println("Sailing " + sailingId + " delayed until " + newDeparture + ".");
         return true;
     }
 

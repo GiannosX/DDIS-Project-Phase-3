@@ -30,7 +30,7 @@ public class PaymentController {
     private final BookingDAO bookingDAO;
     private final AgencyDAO agencyDAO;
     private final AgencyService agencyService;             // προαιρετικό: null = δεν δηλώνονται πωλήσεις (π.χ. tests)
-    private final NotificationService notificationService; // προαιρετικό μέχρι να μπει το notify (Ρόλος 5)
+    private final NotificationService notificationService; // προαιρετικό: null = χωρίς ειδοποιήσεις (π.χ. tests)
 
     /** Default constructor για συμβατότητα με demos/tests (π.χ. ScheduleControllerDemo). */
     public PaymentController() {
@@ -100,7 +100,9 @@ public class PaymentController {
         bookingDAO.storeBooking(booking);
 
         declareSale(booking, now);
-        // TODO (Ρόλος 5 - συμβόλαιο): if (notificationService != null) notificationService.notify(NotificationType.E_TICKET, booking, ...);
+        if (notificationService != null) {
+            notificationService.notifyETicket(booking);
+        }
         return true;
     }
 
@@ -124,7 +126,9 @@ public class PaymentController {
         if (refundAmount > 0) {
             new FinancialTransaction(TransactionType.REFUND, refundAmount, now,
                     "Επιστροφή λόγω ακύρωσης πελάτη (" + booking.getCode() + ")", ref, booking, null);
-            // TODO (Ρόλος 5): notificationService.notify(NotificationType.REFUND, booking, ...);
+            if (notificationService != null) {
+                notificationService.notifyRefund(booking, refundAmount);
+            }
         }
 
         bookingDAO.storeBooking(booking);

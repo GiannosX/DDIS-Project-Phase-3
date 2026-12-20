@@ -124,6 +124,25 @@ public class BookingController {
         return expired;
     }
 
+    /** Λήξη ΜΙΑΣ δέσμευσης: ο πελάτης την εγκατέλειψε ή τελείωσε ο χρόνος της οθόνης πληρωμής (FR-BK-05). */
+    public synchronized void expireHold(Booking booking) {
+        if (booking.getStatus() == BookingStatus.HELD) {
+            booking.expire();
+            bookingDAO.storeBooking(booking);
+        }
+    }
+
+    /** BR-02: κωδικός προσφοράς σε κράτηση που δεν έχει πληρωθεί. false αν ο κωδικός έχει λήξει. */
+    public synchronized boolean applyPromoCode(Booking booking, PromoCode promoCode, LocalDateTime now) {
+        if (!promoCode.isActive(now.toLocalDate())) {
+            return false;
+        }
+        booking.setPromoCode(promoCode);
+        booking.calculateTotal();
+        bookingDAO.storeBooking(booking);
+        return true;
+    }
+
     public Optional<Booking> findBooking(String code) {
         return Optional.ofNullable(bookingDAO.loadBooking(code));
     }
