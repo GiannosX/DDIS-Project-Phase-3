@@ -2,7 +2,7 @@ package gr.tuc.tuclines.model.schedule;
 
 import java.time.LocalDate;
 
-/** Price list season. High season: 1/6 - 30/9 (BR-07). */
+/** Περίοδος τιμοκαταλόγου. Υψηλή περίοδος: 1/6 – 30/9 (BR-07). */
 public enum Season {
     LOW,
     HIGH;

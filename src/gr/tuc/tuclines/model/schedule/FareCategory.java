@@ -3,7 +3,7 @@ package gr.tuc.tuclines.model.schedule;
 import gr.tuc.tuclines.model.booking.SeatCategory;
 import gr.tuc.tuclines.model.booking.VehicleType;
 
-/** Price list category (TIMES.DAT): passenger accommodations and vehicles. */
+/** Κατηγορία τιμοκαταλόγου (TIMES.DAT): θέσεις επιβατών και οχήματα. */
 public enum FareCategory {
     DECK, SEAT, CABIN_2, CABIN_4, CAR, MOTO, TRUCK;
 

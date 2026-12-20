@@ -10,7 +10,7 @@ import gr.tuc.tuclines.model.schedule.Sailing;
 import gr.tuc.tuclines.model.schedule.SailingStatus;
 import gr.tuc.tuclines.model.schedule.Season;
 
-/** «entity» Passenger — passenger of a booking (FR-BK-06). */
+/** «entity» Passenger — επιβάτης μιας κράτησης (FR-BK-06). */
 public class Passenger {
 
     private final String fullName;
@@ -32,14 +32,14 @@ public class Passenger {
     public Passenger(String fullName, String idNumber, PassengerCategory category, SeatCategory seatCategory,
                      String discountDocNumber, boolean needsAssistance) {
         if (fullName == null || fullName.isBlank()) {
-            throw new IllegalArgumentException("A full name is required");
+            throw new IllegalArgumentException("Απαιτείται ονοματεπώνυμο");
         }
         this.category = Objects.requireNonNull(category, "category");
         if (!category.isInfant() && (idNumber == null || idNumber.isBlank())) {
-            throw new IllegalArgumentException("An ID card/passport number is required (FR-BK-06)");
+            throw new IllegalArgumentException("Απαιτείται αριθμός ταυτότητας/διαβατηρίου (FR-BK-06)");
         }
         if (category.isRequiresDocument() && (discountDocNumber == null || discountDocNumber.isBlank())) {
-            throw new IllegalArgumentException("Category " + category + " needs a document number (FR-BK-02)");
+            throw new IllegalArgumentException("Η κατηγορία " + category + " απαιτεί αριθμό δικαιολογητικού (FR-BK-02)");
         }
         this.fullName = fullName;
         this.idNumber = idNumber;
@@ -48,12 +48,12 @@ public class Passenger {
         this.needsAssistance = needsAssistance;
     }
 
-    /** Infants travel without their own seat (BR-01). */
+    /** Τα βρέφη ταξιδεύουν χωρίς δική τους θέση (BR-01). */
     public boolean occupiesSeat() {
         return !category.isInfant();
     }
 
-    /** Fare before discounts. */
+    /** Ναύλος πριν τις εκπτώσεις. */
     public double baseFare() {
         Sailing sailing = requireBooking().getSailing();
         Season season = Season.of(sailing.getScheduledDeparture().toLocalDate());
@@ -61,8 +61,8 @@ public class Passenger {
     }
 
     /**
-     * Fare after discounts, without the fee (BR-01, BR-02): the largest discount applies.
-     * Exception: a resident also gets the promotion code on the remaining amount.
+     * Ναύλος μετά τις εκπτώσεις, χωρίς το τέλος (BR-01, BR-02): ισχύει η μεγαλύτερη
+     * έκπτωση. Εξαίρεση: ο κάτοικος παίρνει και τον κωδικό προσφοράς επί του υπολοίπου.
      */
     public double calculateFare() {
         Booking b = requireBooking();
@@ -80,19 +80,19 @@ public class Passenger {
         return BusinessRules.round2(Math.min(withCategory, promo.apply(base)));
     }
 
-    /** Fee of 1.50 EUR per ticket. Infants do not pay it (BR-01). */
+    /** Τέλος 1,50 € ανά εισιτήριο. Τα βρέφη δεν το πληρώνουν (BR-01). */
     public double fee() {
         return occupiesSeat() ? BusinessRules.TICKET_FEE : 0.0;
     }
 
-    /** Boarding at the port (FR-CHK-02): only for a paid booking with open check-in. */
+    /** Επιβίβαση στο λιμάνι (FR-CHK-02): μόνο για πληρωμένη κράτηση με ανοιχτό check-in. */
     public void checkIn() {
         Booking b = requireBooking();
         if (b.getStatus() != BookingStatus.PAID) {
-            throw new IllegalStateException("Booking " + b.getCode() + " is not paid");
+            throw new IllegalStateException("Η κράτηση " + b.getCode() + " δεν είναι πληρωμένη");
         }
         if (b.getSailing().getStatus() != SailingStatus.CHECK_IN_OPEN) {
-            throw new IllegalStateException("Check-in is not open");
+            throw new IllegalStateException("Το check-in δεν είναι ανοιχτό");
         }
         boarded = true;
     }
@@ -101,51 +101,44 @@ public class Passenger {
         return drivenVehicle != null;
     }
 
-    /** Assigns a cabin as a whole unit (FR-BK-08). */
+    /** Ανάθεση καμπίνας ως ολόκληρης μονάδας (FR-BK-08). */
     public void assignCabin(Cabin cabin) {
         Booking b = requireBooking();
         if (!seatCategory.isCabin() || cabin.category() != seatCategory) {
-            throw new IllegalArgumentException("The cabin does not match the accommodation category " + seatCategory);
+            throw new IllegalArgumentException("Η καμπίνα δεν ταιριάζει με την κατηγορία θέσης " + seatCategory);
         }
         if (cabin.getShip() != b.getSailing().getShip()) {
-            throw new IllegalArgumentException("The cabin belongs to another ship");
+            throw new IllegalArgumentException("Η καμπίνα ανήκει σε άλλο πλοίο");
         }
         boolean takenByOther = !cabin.isAvailable(b.getSailing())
                 && b.getPassengers().stream().noneMatch(p -> p.cabin == cabin);
         if (takenByOther) {
-            throw new IllegalStateException(cabin + " is not available");
+            throw new IllegalStateException(cabin + " δεν είναι διαθέσιμη");
         }
         long occupants = b.getPassengers().stream().filter(p -> p.cabin == cabin && p.occupiesSeat()).count();
         if (occupiesSeat() && !cabin.fits((int) occupants + 1)) {
-            throw new IllegalStateException(cabin + " is full");
+            throw new IllegalStateException(cabin + " είναι γεμάτη");
         }
         this.cabin = cabin;
     }
 
     void attachTo(Booking booking) {
         if (this.booking != null && this.booking != booking) {
-            throw new IllegalStateException("The passenger already belongs to another booking");
+            throw new IllegalStateException("Ο επιβάτης ανήκει ήδη σε άλλη κράτηση");
         }
         this.booking = booking;
     }
 
-    /** Called by {@link Booking#clearContents()}: the passenger no longer belongs to the booking. */
-    void detach() {
-        this.booking = null;
-        this.cabin = null;
-        this.drivenVehicle = null;
-    }
-
     void setDrivenVehicle(Vehicle vehicle) {
         if (drivenVehicle != null && vehicle != null) {
-            throw new IllegalStateException(fullName + " is already the driver of another vehicle (BR-03)");
+            throw new IllegalStateException(fullName + " είναι ήδη οδηγός άλλου οχήματος (BR-03)");
         }
         this.drivenVehicle = vehicle;
     }
 
     private Booking requireBooking() {
         if (booking == null) {
-            throw new IllegalStateException("The passenger has not been added to a booking");
+            throw new IllegalStateException("Ο επιβάτης δεν έχει προστεθεί σε κράτηση");
         }
         return booking;
     }

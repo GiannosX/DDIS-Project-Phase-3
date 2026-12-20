@@ -1,21 +1,15 @@
-
 package gr.tuc.tuclines.controller.simulation;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Objects;
 
-/**
- * Singleton Design Pattern
- * Διαχειρίζεται τον προσομοιωμένο χρόνο του συστήματος.
- */
+/** Singleton (εργ. 5): ο προσομοιωμένος χρόνος του συστήματος. */
 public final class SimulationClock {
 
-    private static final SimulationClock INSTANCE =
-            new SimulationClock();
+    private static final SimulationClock INSTANCE = new SimulationClock();
 
-    private LocalDateTime now =
-            LocalDateTime.now().withNano(0);
+    private LocalDateTime now = LocalDateTime.now().withNano(0);
 
     private SimulationClock() {
     }

@@ -10,7 +10,7 @@ import gr.tuc.tuclines.model.finance.PaymentMethod;
 import gr.tuc.tuclines.model.notification.Notification;
 import gr.tuc.tuclines.model.notification.NotificationChannel;
 
-/** «entity» Customer — a customer with an account (FR-CUST-01..03). */
+/** «entity» Customer — πελάτης με λογαριασμό (FR-CUST-01..03). */
 public class Customer extends User {
 
     private String mobile;
@@ -30,10 +30,10 @@ public class Customer extends User {
         this.notificationChannel = Objects.requireNonNull(notificationChannel, "notificationChannel");
     }
 
-    /** Stores a payment method in the profile (FR-CUST-02). */
+    /** Αποθήκευση μεθόδου πληρωμής στο προφίλ (FR-CUST-02). */
     public void addPaymentMethod(PaymentMethod method) {
         if (!method.isValid()) {
-            throw new IllegalArgumentException("Invalid payment details");
+            throw new IllegalArgumentException("Μη έγκυρα στοιχεία πληρωμής");
         }
         paymentMethods.add(method);
     }
@@ -42,27 +42,22 @@ public class Customer extends User {
         return paymentMethods.remove(method);
     }
 
-    /** The customer's bookings (FR-CUST-03). */
+    /** Οι κρατήσεις του πελάτη (FR-CUST-03). */
     public List<Booking> getBookings() {
         return Collections.unmodifiableList(bookings);
     }
 
-    /** Called by the Booking constructor. */
+    /** Καλείται από τον κατασκευαστή του Booking. */
     public void addBooking(Booking booking) {
         if (booking.getCustomer() != this) {
-            throw new IllegalArgumentException("The booking belongs to another customer");
+            throw new IllegalArgumentException("Η κράτηση ανήκει σε άλλον πελάτη");
         }
         if (!bookings.contains(booking)) {
             bookings.add(booking);
         }
     }
 
-    /** Called by {@link Booking#discard()}. */
-    public void removeBooking(Booking booking) {
-        bookings.remove(booking);
-    }
-
-    /** Called by the Notification constructor. */
+    /** Καλείται από τον κατασκευαστή του Notification. */
     public void addNotification(Notification notification) {
         if (!notifications.contains(notification)) {
             notifications.add(notification);
@@ -75,14 +70,8 @@ public class Customer extends User {
     public List<Notification> getNotifications() { return Collections.unmodifiableList(notifications); }
 
     public final void setMobile(String mobile) {
-        // ADDITION (NFR-10, not in the class diagram): empty mobile allowed, for the 4 legacy customers of PELATES.DAT without one.
-        // Registration (FR-CUST-01) must still ask for a mobile.
-        if (mobile == null || mobile.isEmpty()) {
-            this.mobile = null;
-            return;
-        }
-        if (!mobile.replaceAll("[\\s+]", "").matches("\\d{10,15}")) {
-            throw new IllegalArgumentException("Invalid mobile: " + mobile);
+        if (mobile == null || !mobile.replaceAll("[\\s+]", "").matches("\\d{10,15}")) {
+            throw new IllegalArgumentException("Μη έγκυρο κινητό: " + mobile);
         }
         this.mobile = mobile;
     }

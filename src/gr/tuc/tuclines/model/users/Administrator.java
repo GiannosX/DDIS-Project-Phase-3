@@ -13,9 +13,9 @@ import gr.tuc.tuclines.model.schedule.Sailing;
 import gr.tuc.tuclines.model.schedule.SailingTemplate;
 
 /**
- * «entity» Administrator — administrator (FR-ADM-01..09, FR-SIM-01..03).
- * The methods here only change the entities. The consequences (notifications,
- * refunds, storage) belong to the control classes of Report III.
+ * «entity» Administrator — διαχειριστής (FR-ADM-01..09, FR-SIM-01..03).
+ * Οι μέθοδοι εδώ κάνουν μόνο την αλλαγή στα entities. Οι συνέπειες (ειδοποιήσεις,
+ * επιστροφές χρημάτων, αποθήκευση) ανήκουν στις control κλάσεις της Αναφοράς ΙΙΙ.
  */
 public class Administrator extends User {
 
@@ -26,7 +26,7 @@ public class Administrator extends User {
         this.department = Objects.requireNonNull(department, "department");
     }
 
-    /** Bulk creation of sailings from a template (FR-ADM-01). Sailing ids that already exist are skipped. */
+    /** Μαζική δημιουργία δρομολογίων από πρότυπο (FR-ADM-01). Όσα sailingId υπάρχουν ήδη παραλείπονται. */
     public void createSailingsFromTemplate(SailingTemplate template, LocalDate from, LocalDate to,
                                            Collection<Sailing> schedule) {
         for (Sailing s : template.generateSailings(from, to)) {
@@ -39,7 +39,7 @@ public class Administrator extends User {
 
     /** FR-ADM-07 */
     public void changeSailingTime(Sailing sailing, LocalDateTime newDeparture) {
-        sailing.reschedule(newDeparture);
+        sailing.changeTime(newDeparture);
     }
 
     /** FR-ADM-02 */
@@ -88,8 +88,8 @@ public class Administrator extends User {
     }
 
     /**
-     * FR-SIM-01..03. The simulation is the job of SimulationEngine (control).
-     * Here the administrator only starts it.
+     * FR-SIM-01..03. Η προσομοίωση είναι δουλειά του SimulationEngine (control).
+     * Εδώ ο διαχειριστής απλώς την ξεκινά.
      */
     public void runSimulation(Runnable simulationEngine) {
         Objects.requireNonNull(simulationEngine, "simulationEngine").run();

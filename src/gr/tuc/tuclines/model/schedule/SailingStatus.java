@@ -1,6 +1,6 @@
 package gr.tuc.tuclines.model.schedule;
 
-/** Sailing states, as in the state machine of the Report (8b). */
+/** Καταστάσεις δρομολογίου, όπως στο state machine της Αναφοράς (8β). */
 public enum SailingStatus {
     SCHEDULED,
     CHECK_IN_OPEN,

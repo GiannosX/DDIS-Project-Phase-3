@@ -3,14 +3,27 @@ package gr.tuc.tuclines.controller.agency.checks;
 import gr.tuc.tuclines.model.agency.AgencyRequest;
 
 /**
- * [Lab 8 — Chain of Responsibility] Handler, like {@code checks.TransferCheck}: a link of the chain
- * of checks of an agency request. The common code of the links is in {@link BaseCheck}.
+ * Chain of Responsibility (εργ. 7): κάθε κρίκος κάνει έναν έλεγχο. Ο πρώτος που
+ * αποτυγχάνει δίνει τον λόγο απόρριψης. null σημαίνει ότι πέρασαν όλοι.
  */
-public interface RequestCheck {
+public abstract class RequestCheck {
 
-    /** Sets the next link of the chain (Lab 8, Step 3 and 5a). */
-    void setNext(RequestCheck next);
+    private RequestCheck next;
 
-    /** Runs the check and passes the request to the next link; throws if a check fails. */
-    void handle(AgencyRequest request) throws IllegalStateException;
+    /** Συνδέει τον επόμενο κρίκο και τον επιστρέφει, για αλυσίδωση. */
+    public RequestCheck linkWith(RequestCheck next) {
+        this.next = next;
+        return next;
+    }
+
+    public final String check(AgencyRequest request) {
+        String reason = doCheck(request);
+        if (reason != null) {
+            return reason;
+        }
+        return next == null ? null : next.check(request);
+    }
+
+    /** @return λόγος απόρριψης, ή null αν ο έλεγχος πέρασε */
+    protected abstract String doCheck(AgencyRequest request);
 }

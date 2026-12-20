@@ -10,30 +10,24 @@ import java.util.Objects;
 
 import gr.tuc.tuclines.model.fleet.Ship;
 
-/**
- * «entity» SailingTemplate: a sailing template (PROGRAMMA.DAT, FR-ADM-01).
- *
- * [Lab 9 — Prototype] ConcretePrototype: like {@code vm.consumable.Consumable}, the class
- * implements Cloneable and has a public clone(). ScheduleController copies an existing
- * template and changes only what differs.
- */
-public class SailingTemplate implements Cloneable {
+/** «entity» SailingTemplate — πρότυπο δρομολογίου (PROGRAMMA.DAT, FR-ADM-01). */
+public class SailingTemplate {
 
-    /** ADDITION (not in the diagram): template code, e.g. "T101". The sailingId is built from it. */
-    private String code;
+    /** ΠΡΟΣΘΗΚΗ (όχι στο diagram): κωδικός προτύπου, π.χ. "T101". Από αυτόν βγαίνει το sailingId. */
+    private final String code;
     /** SailingTemplate 0..* — defined for — 1 Route */
     private final Route route;
     /** SailingTemplate 0..* — uses — 1 Ship */
     private Ship ship;
     private LocalTime departureTime;
-    /** Day mask Monday to Sunday, e.g. "1010101". */
+    /** Μάσκα ημερών Δευτέρα→Κυριακή, π.χ. "1010101". */
     private String weekDays;
     private LocalDate validFrom;
     private LocalDate validTo;
 
     public SailingTemplate(String code, Route route, Ship ship, LocalTime departureTime,
                            String weekDays, LocalDate validFrom, LocalDate validTo) {
-        setCode(code);
+        this.code = Objects.requireNonNull(code, "code");
         this.route = Objects.requireNonNull(route, "route");
         this.ship = Objects.requireNonNull(ship, "ship");
         this.departureTime = Objects.requireNonNull(departureTime, "departureTime");
@@ -41,30 +35,15 @@ public class SailingTemplate implements Cloneable {
         setValidity(validFrom, validTo);
     }
 
-    /**
-     * [Lab 9 — Prototype] Returns a copy of this template. Same code as Consumable.clone().
-     * A shallow copy is enough here: the copy must use the same Route and Ship objects
-     * (they are shared, not owned), and the other fields are immutable values.
-     * The lab needs a deep copy only in ProcessedIngredient, which owns a list.
-     */
-    @Override
-    public SailingTemplate clone() {
-        try {
-            return (SailingTemplate) super.clone();
-        } catch (CloneNotSupportedException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    /** Does the template run on {@code date}? */
+    /** Ισχύει το πρότυπο την ημέρα {@code date}; */
     public boolean runsOn(LocalDate date) {
         boolean inRange = !date.isBefore(validFrom) && !date.isAfter(validTo);
         return inRange && weekDays.charAt(date.getDayOfWeek().getValue() - 1) == '1';
     }
 
     /**
-     * Creates the sailings in [from, to], with sailingId
-     * {@code <code>-<YYYYMMDD>}, as in the Agency Service.
+     * Δημιουργεί τα δρομολόγια στο διάστημα [from, to], με sailingId
+     * {@code <κωδικός>-<ΕΕΕΕΜΜΗΗ>}, όπως στο Agency Service.
      */
     public List<Sailing> generateSailings(LocalDate from, LocalDate to) {
         List<Sailing> sailings = new ArrayList<>();
@@ -87,20 +66,12 @@ public class SailingTemplate implements Cloneable {
     public LocalDate getValidFrom() { return validFrom; }
     public LocalDate getValidTo() { return validTo; }
 
-    /** ADDITION (Lab 9 — Prototype): a copy made with clone() gets its own code. */
-    public final void setCode(String code) {
-        if (code == null || code.isBlank()) {
-            throw new IllegalArgumentException("Template code is required");
-        }
-        this.code = code;
-    }
-
     public void setShip(Ship ship) { this.ship = Objects.requireNonNull(ship); }
     public void setDepartureTime(LocalTime t) { this.departureTime = Objects.requireNonNull(t); }
 
     public final void setWeekDays(String weekDays) {
         if (weekDays == null || !weekDays.matches("[01]{7}")) {
-            throw new IllegalArgumentException("The day mask must be 7 digits 0/1: " + weekDays);
+            throw new IllegalArgumentException("Η μάσκα ημερών πρέπει να είναι 7 ψηφία 0/1: " + weekDays);
         }
         this.weekDays = weekDays;
     }
@@ -109,7 +80,7 @@ public class SailingTemplate implements Cloneable {
         Objects.requireNonNull(validFrom, "validFrom");
         Objects.requireNonNull(validTo, "validTo");
         if (validTo.isBefore(validFrom)) {
-            throw new IllegalArgumentException("validTo is before validFrom");
+            throw new IllegalArgumentException("validTo πριν από validFrom");
         }
         this.validFrom = validFrom;
         this.validTo = validTo;

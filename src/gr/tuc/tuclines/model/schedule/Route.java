@@ -7,7 +7,7 @@ import java.util.Objects;
 
 import gr.tuc.tuclines.model.fleet.Port;
 
-/** «entity» Route — direct line between two ports (GRAMMES.DAT). */
+/** «entity» Route — απευθείας γραμμή μεταξύ δύο λιμανιών (GRAMMES.DAT). */
 public class Route {
 
     /** Route 0..* — departs from — 1 Port */
@@ -23,32 +23,27 @@ public class Route {
         this.departurePort = Objects.requireNonNull(departurePort, "departurePort");
         this.arrivalPort = Objects.requireNonNull(arrivalPort, "arrivalPort");
         if (departurePort == arrivalPort) {
-            throw new IllegalArgumentException("Departure and arrival at the same port");
+            throw new IllegalArgumentException("Αναχώρηση και άφιξη στο ίδιο λιμάνι");
         }
         setDurationMinutes(durationMinutes);
     }
 
-    /** The fare for a category and season. */
+    /** Ο ναύλος για κατηγορία και περίοδο. */
     public Fare findFare(FareCategory category, Season season) {
         return fares.stream()
                 .filter(f -> f.appliesTo(category, season))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException(
-                        "No fare " + category + "/" + season + " for route " + code()));
+                        "Δεν υπάρχει ναύλος " + category + "/" + season + " για τη γραμμή " + code()));
     }
 
-    /** Adds or replaces the fare of the same category and season. */
+    /** Προσθέτει ή αντικαθιστά τον ναύλο της ίδιας κατηγορίας και περιόδου. */
     public void setFare(Fare fare) {
         fares.removeIf(f -> f.appliesTo(fare.getCategory(), fare.getSeason()));
         fares.add(fare);
     }
 
-    /** Removes the fare of a category and season (used to undo a new fare, FR-ADM-06). */
-    public void removeFare(FareCategory category, Season season) {
-        fares.removeIf(f -> f.appliesTo(category, season));
-    }
-
-    /** E.g. "CHQ-PIR", like the route field of the Agency Service. */
+    /** Π.χ. "CHQ-PIR", όπως το πεδίο route του Agency Service. */
     public String code() {
         return departurePort.getCode() + "-" + arrivalPort.getCode();
     }
@@ -60,7 +55,7 @@ public class Route {
 
     public final void setDurationMinutes(int durationMinutes) {
         if (durationMinutes <= 0) {
-            throw new IllegalArgumentException("The duration must be positive");
+            throw new IllegalArgumentException("Η διάρκεια πρέπει να είναι θετική");
         }
         this.durationMinutes = durationMinutes;
     }

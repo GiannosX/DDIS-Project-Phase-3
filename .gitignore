@@ -2,4 +2,3 @@ bin/
 data/out/*
 !data/out/.gitkeep
 .DS_Store
-config/app.properties
