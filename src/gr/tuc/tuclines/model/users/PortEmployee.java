@@ -12,32 +12,35 @@ import gr.tuc.tuclines.model.fleet.Port;
 import gr.tuc.tuclines.model.schedule.Sailing;
 
 /**
- * «entity» PortEmployee — port employee (FR-CHK-02). Sees only the passengers
- * of sailings that depart from the employee's port (NFR-08).
+ * «entity» PortEmployee — υπάλληλος λιμένα (FR-CHK-02). Βλέπει μόνο τους επιβάτες
+ * των δρομολογίων που αναχωρούν από το λιμάνι εργασίας του (NFR-08).
  */
 public class PortEmployee extends User {
 
     private final String employeeNumber;
-    /** PortEmployee 0..* — works at — 1 Port */
+    /** Συσχέτιση: PortEmployee 0..* — εργάζεται στο — 1 Port */
     private Port port;
 
+    /** Δημιουργεί υπάλληλο λιμένα με αριθμό μητρώου και λιμάνι ευθύνης. */
     public PortEmployee(String fullName, String email, String plainPassword, String employeeNumber, Port port) {
         super(fullName, email, plainPassword);
         this.employeeNumber = Objects.requireNonNull(employeeNumber, "employeeNumber");
         this.port = Objects.requireNonNull(port, "port");
     }
 
+    /** Πραγματοποιεί check-in επιβάτη, εφόσον το δρομολόγιο αναχωρεί από το λιμάνι του υπαλλήλου. */
     public void checkInPassenger(Passenger passenger) {
         requireOwnPort(passenger.getBooking().getSailing());
         passenger.checkIn();
     }
 
+    /** Πραγματοποιεί check-in οχήματος, εφόσον το δρομολόγιο αναχωρεί από το λιμάνι του υπαλλήλου. */
     public void checkInVehicle(Vehicle vehicle, LocalDateTime now) {
         requireOwnPort(vehicle.getBooking().getSailing());
         vehicle.checkIn(now);
     }
 
-    /** The passengers of the paid bookings of the sailing. */
+    /** Επιστρέφει τη λίστα επιβατών των εξοφλημένων (PAID) κρατήσεων του δρομολογίου. */
     public List<Passenger> getPassengerList(Sailing sailing) {
         requireOwnPort(sailing);
         return sailing.getBookings().stream()
@@ -52,6 +55,7 @@ public class PortEmployee extends User {
         }
     }
 
+    // Getters και setter
     public String getEmployeeNumber() { return employeeNumber; }
     public Port getPort() { return port; }
     public void setPort(Port port) { this.port = Objects.requireNonNull(port); }

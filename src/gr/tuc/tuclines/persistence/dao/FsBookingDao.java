@@ -26,17 +26,19 @@ import gr.tuc.tuclines.model.schedule.Sailing;
 import gr.tuc.tuclines.model.users.Customer;
 
 /**
- * [Lab 7 — DAO] File implementation, like {@code FsRecipeDao}: a booking with its passengers,
- * vehicles, tickets and transactions. When it is loaded, it is connected again to its sailing
- * and to its customer or agency. The personal data are encrypted (NFR-08).
+ * [Lab 7 — DAO] Υλοποίηση αρχείων, όπως η {@code FsRecipeDao}: μία κράτηση με τους επιβάτες,
+ * τα οχήματα, τα εισιτήρια και τις συναλλαγές της. Κατά τη φόρτωση συνδέεται ξανά με το δρομολόγιο
+ * και με τον πελάτη ή το πρακτορείο της. Τα προσωπικά δεδομένα (PII) κρυπτογραφούνται (NFR-08).
  */
 public class FsBookingDao extends FsDao<Booking> implements BookingDAO {
 
+    // Εξαρτώμενα DAO για την επίλυση συσχετίσεων κατά το unMarshal
     private final SailingDAO sailingDAO;
     private final CustomerDAO customerDAO;
     private final AgencyDAO agencyDAO;
     private final ShipDAO shipDAO;
 
+    /** Δημιουργεί το DAO κρατήσεων με τις απαραίτητες εξαρτήσεις DAO. */
     public FsBookingDao(FsFolder<Booking> folder, SailingDAO sailingDAO, CustomerDAO customerDAO,
                         AgencyDAO agencyDAO, ShipDAO shipDAO) {
         super(folder);
@@ -76,13 +78,13 @@ public class FsBookingDao extends FsDao<Booking> implements BookingDAO {
         return booking.getCode();
     }
 
-    /** The oldest first, so every customer sees the bookings in the order they were made. */
+    /** Ταξινόμηση από την παλαιότερη προς τη νεότερη, ώστε κάθε πελάτης να βλέπει τις κρατήσεις με τη σειρά που έγιναν. */
     @Override
     protected void sort(List<Map<String, Object>> files) {
         files.sort(Comparator.comparing(f -> time(f, "createdAt")));
     }
 
-    // ---------------- booking -> fields ----------------
+    // ---------------- booking -> πεδία JSON ----------------
 
     @Override
     protected Map<String, Object> marshal(Booking b) {
@@ -126,8 +128,8 @@ public class FsBookingDao extends FsDao<Booking> implements BookingDAO {
         for (Ticket t : b.getTickets()) {
             Map<String, Object> ticket = new LinkedHashMap<String, Object>();
             ticket.put("number", t.getNumber());
-            ticket.put("passenger", b.getPassengers().indexOf(t.getPassenger()));   // -1: a vehicle ticket
-            ticket.put("vehicle", b.getVehicles().indexOf(t.getVehicle()));         // -1: a passenger ticket
+            ticket.put("passenger", b.getPassengers().indexOf(t.getPassenger()));   // -1: εισιτήριο οχήματος
+            ticket.put("vehicle", b.getVehicles().indexOf(t.getVehicle()));         // -1: εισιτήριο επιβάτη
             ticket.put("fare", t.getFare());
             ticket.put("discount", t.getDiscount());
             ticket.put("fee", t.getFee());
@@ -139,6 +141,7 @@ public class FsBookingDao extends FsDao<Booking> implements BookingDAO {
         return f;
     }
 
+    /** Μετατρέπει έναν επιβάτη σε πεδία JSON κρυπτογραφώντας τα προσωπικά του στοιχεία. */
     private static Map<String, Object> marshalPassenger(Passenger p) {
         Map<String, Object> f = new LinkedHashMap<String, Object>();
         f.put("fullName", PersonalData.encrypt(p.getFullName()));
@@ -153,6 +156,7 @@ public class FsBookingDao extends FsDao<Booking> implements BookingDAO {
         return f;
     }
 
+    /** Μετατρέπει έναν κωδικό προσφοράς (PromoCode) σε πεδία JSON. */
     private static Map<String, Object> marshalPromo(PromoCode promo) {
         if (promo == null) {
             return null;
@@ -165,7 +169,7 @@ public class FsBookingDao extends FsDao<Booking> implements BookingDAO {
         return f;
     }
 
-    // ---------------- fields -> booking ----------------
+    // ---------------- πεδία JSON -> booking ----------------
 
     @Override
     protected Booking unMarshal(Map<String, Object> f) {
@@ -185,13 +189,14 @@ public class FsBookingDao extends FsDao<Booking> implements BookingDAO {
             unMarshalContents(f, booking);
             FsHistory.unMarshalTransactions(list(f, "transactions"), booking, agency);
         } catch (RuntimeException e) {
-            booking.discard();   // a file that is half read must not hold seats
+            booking.discard();   // Ένα αρχείο που διαβάστηκε ημιτελώς δεν πρέπει να δεσμεύει θέσεις
             throw e;
         }
         booking.restoreState(BookingStatus.valueOf(text(f, "status")), decimal(f, "totalAmount"));
         return booking;
     }
 
+    /** Ανακατασκευάζει τα περιεχόμενα της κράτησης (κρατημένες θέσεις/οχήματα, επιβάτες, οχήματα, εισιτήρια). */
     private void unMarshalContents(Map<String, Object> f, Booking booking) {
         if (f.get("promoCode") != null) {
             booking.setPromoCode(unMarshalPromo((Map<?, ?>) f.get("promoCode")));
@@ -231,6 +236,7 @@ public class FsBookingDao extends FsDao<Booking> implements BookingDAO {
                 ((Number) f.get("value")).doubleValue(), LocalDate.parse((String) f.get("validUntil")));
     }
 
+    /** Αναζητά την καμπίνα ενός πλοίου βάσει κωδικού πλοίου και αριθμού καμπίνας. */
     private Cabin cabin(String shipCode, String number) {
         if (number == null) {
             return null;

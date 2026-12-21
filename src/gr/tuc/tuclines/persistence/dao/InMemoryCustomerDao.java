@@ -7,17 +7,21 @@ import java.util.Map;
 import gr.tuc.tuclines.model.users.Customer;
 
 /**
- * [Lab 7 — DAO] In-memory implementation: counterpart of {@code lab.af.dao.dao.FsRecipeDao}.
- * Receives its DataSource (the {@code Map}) from {@link InMemoryDAOFactory}, just as
- * {@code FsRecipeDao} receives the {@code recipes} folder from {@code FsDAOFactory}.
+ * [Lab 7 — DAO] Υλοποίηση στη μνήμη (in-memory): αντίστοιχο της {@code lab.af.dao.dao.FsRecipeDao}.
+ * Λαμβάνει το DataSource της (το {@code Map}) από το {@link InMemoryDAOFactory}, όπως η
+ * {@code FsRecipeDao} λαμβάνει τον φάκελο {@code recipes} από το {@code FsDAOFactory}.
  */
 public class InMemoryCustomerDao implements CustomerDAO {
 
+    /** In-memory αποθήκη πελατών με κλειδί το email σε πεζούς χαρακτήρες. */
     private Map<String, Customer> customerStore;
 
+    /** Δημιουργεί το DAO πελατών πάνω στο καθορισμένο {@code Map}. */
     public InMemoryCustomerDao(Map<String, Customer> customerStore) {
         this.customerStore = customerStore;
     }
+
+    // Μέθοδοι CRUD του interface CustomerDAO
 
     @Override
     public List<Customer> loadCustomers() {
@@ -30,7 +34,7 @@ public class InMemoryCustomerDao implements CustomerDAO {
 
     @Override
     public Customer loadCustomer(String email) {
-        // as in User.setEmail: emails are stored in lower case
+        // Όπως στη User.setEmail: τα emails αποθηκεύονται με πεζούς χαρακτήρες
         return customerStore.get(email.toLowerCase());
     }
 

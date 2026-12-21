@@ -3,9 +3,9 @@ package gr.tuc.tuclines.controller.agency.checks;
 import gr.tuc.tuclines.model.agency.AgencyRequest;
 
 /**
- * [Lab 8 — Chain of Responsibility] Like {@code checks.BaseCheck}: every link keeps the next one
- * and implements only {@link #apply(AgencyRequest)} and {@link #failMessage()}. If a check fails,
- * {@link #handle(AgencyRequest)} throws {@link IllegalStateException} and the next links do not run.
+ * [Lab 8 — Chain of Responsibility] Αντίστοιχη της {@code checks.BaseCheck}: κάθε κρίκος κρατά
+ * τον επόμενο και υλοποιεί μόνο τις {@link #apply(AgencyRequest)} και {@link #failMessage()}. Αν ένας
+ * έλεγχος αποτύχει, η {@link #handle(AgencyRequest)} πετά {@link IllegalStateException} και οι επόμενοι κρίκοι δεν εκτελούνται.
  */
 public abstract class BaseCheck implements RequestCheck {
 
@@ -26,13 +26,13 @@ public abstract class BaseCheck implements RequestCheck {
         }
     }
 
-    /** @return {@code true} if the check passed, {@code false} if it failed (Lab 8, Step 3-4) */
+    /** @return {@code true} αν ο έλεγχος πέρασε, {@code false} αν απέτυχε (Lab 8, Βήμα 3-4) */
     protected abstract boolean apply(AgencyRequest request);
 
     /**
-     * @return the reason of the rejection when {@link #apply(AgencyRequest)} returns {@code false}.
-     *         The links keep the reason of their last failed check, because it goes back to the
-     *         agency in the result (e.g. "requested 3, available 1").
+     * @return ο λόγος απόρριψης όταν η {@link #apply(AgencyRequest)} επιστρέφει {@code false}.
+     *         Οι κρίκοι κρατούν τον λόγο του τελευταίου αποτυχημένου ελέγχου, επειδή επιστρέφεται
+     *         στο πρακτορείο με το αποτέλεσμα (π.χ. "requested 3, available 1").
      */
     protected abstract String failMessage();
 }

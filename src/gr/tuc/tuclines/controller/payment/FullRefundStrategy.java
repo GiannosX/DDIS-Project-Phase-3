@@ -5,8 +5,8 @@ import java.time.LocalDateTime;
 import gr.tuc.tuclines.model.booking.Booking;
 
 /**
- * [Lab 8 — Strategy] Sailing cancelled by the company, or delay of at least freeCancelDelayLimit
- * (BR-05, FR-PAY-03, FR-PAY-04): 100% of the fare and the fee.
+ * [Lab 8 — Strategy] Ακύρωση δρομολογίου από την εταιρεία ή καθυστέρηση τουλάχιστον
+ * ίση με το freeCancelDelayLimit (BR-05, FR-PAY-03, FR-PAY-04): επιστρέφεται το 100% του ναύλου και του τέλους.
  */
 public class FullRefundStrategy implements RefundStrategy {
 

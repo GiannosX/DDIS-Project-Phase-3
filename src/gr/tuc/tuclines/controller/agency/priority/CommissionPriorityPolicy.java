@@ -18,14 +18,17 @@ public class CommissionPriorityPolicy implements PriorityPolicy {
 
     private final AgencyDAO agencyDAO;
 
+    /** Προεπιλεγμένος constructor με {@link AgencyDAO} από το {@link DAOFactory}. */
     public CommissionPriorityPolicy() {
         this(DAOFactory.getDAOFactory().getAgencyDAO());
     }
 
+    /** Δημιουργεί πολιτική προτεραιότητας με ρητό {@link AgencyDAO}. */
     public CommissionPriorityPolicy(AgencyDAO agencyDAO) {
         this.agencyDAO = agencyDAO;
     }
 
+    /** Ταξινομεί τα αιτήματα κατά φθίνουσα προμήθεια πρακτορείου και δευτερευόντως FIFO. */
     @Override
     public List<AgencyRequest> order(List<AgencyRequest> requests) {
         List<AgencyRequest> ordered = new ArrayList<>(requests);

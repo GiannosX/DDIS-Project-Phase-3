@@ -11,16 +11,18 @@ import gr.tuc.tuclines.model.schedule.SailingTemplate;
 import gr.tuc.tuclines.model.users.Customer;
 
 /**
- * [Lab 7 — Abstract Factory] ConcreteFactory: the {@code FsDAOFactory} of the lab. Its DAOs keep
- * the data in text files, so they are still there when the program starts again.
+ * [Lab 7 — Abstract Factory] ConcreteFactory: η κλάση {@code FsDAOFactory} του εργαστηρίου. Τα DAO της
+ * διατηρούν τα δεδομένα σε αρχεία κειμένου, ώστε να παραμένουν διαθέσιμα κατά την επανεκκίνηση του προγράμματος.
  * <p>
- * Like {@code recipsFolder = "recipes"}, the folders are {@code static final} fields, and every
- * {@code getXxxDAO()} creates a new DAO on top of one of them.
+ * Όπως το {@code recipsFolder = "recipes"}, οι φάκελοι είναι πεδία {@code static final} και κάθε
+ * {@code getXxxDAO()} δημιουργεί ένα νέο DAO πάνω σε έναν από αυτούς.
  */
 public class FsDAOFactory extends DAOFactory {
 
+    /** Βασικός κατάλογος αποθήκευσης των αρχείων JSON. */
     private static final String DB = "data/db/";
 
+    // Κοινόχρηστοι φάκελοι αποθήκευσης ανά οντότητα
     private static final FsFolder<Agency> agencyFolder = new FsFolder<Agency>(DB + "agencies");
     private static final FsFolder<Booking> bookingFolder = new FsFolder<Booking>(DB + "bookings");
     private static final FsFolder<Customer> customerFolder = new FsFolder<Customer>(DB + "customers");
@@ -78,6 +80,7 @@ public class FsDAOFactory extends DAOFactory {
         return new FsSettingsDao(settingsFolder);
     }
 
+    /** Καθαρίζει όλους τους φακέλους δεδομένων ώστε να γίνει επανεκκίνηση από καθαρή βάση. */
     @Override
     public OutboxDAO getOutboxDAO() {
         return new FsOutboxDao(outboxFolder);
@@ -85,8 +88,12 @@ public class FsDAOFactory extends DAOFactory {
 
     @Override
     public void clear() {
+<<<<<<< HEAD
         settingsFolder.clear();   // first: without settings the rest do not count as saved data
         outboxFolder.clear();     // a new start is a new run on the server too
+=======
+        settingsFolder.clear();   // Πρώτα οι ρυθμίσεις: χωρίς αυτές τα υπόλοιπα δεν θεωρούνται αποθηκευμένα δεδομένα
+>>>>>>> 2631b01b1771004dab1b360c729768d27dc3b75c
         bookingFolder.clear();
         customerFolder.clear();
         agencyFolder.clear();

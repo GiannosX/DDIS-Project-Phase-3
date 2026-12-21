@@ -47,10 +47,12 @@ public class MockAgencyService implements AgencyService {
         return thread;
     });
 
+    /** Δημιουργεί την υπηρεσία με προεπιλεγμένο {@link AgencyJsonMapper}. */
     public MockAgencyService(NetDataManager gateway) {
         this(gateway, new AgencyJsonMapper());
     }
 
+    /** Δημιουργεί την υπηρεσία με συγκεκριμένο gateway και mapper. */
     public MockAgencyService(NetDataManager gateway, AgencyJsonMapper mapper) {
         this(gateway, mapper, DAOFactory.getDAOFactory().getOutboxDAO());
     }
@@ -67,6 +69,7 @@ public class MockAgencyService implements AgencyService {
         }
     }
 
+    /** Ανακτά αιτήματα πρακτορείων για το διάστημα (from, to] με retry σε άκυρο JSON. */
     @Override
     public List<AgencyRequest> fetchRequests(LocalDateTime from, LocalDateTime to) throws GatewayException {
         Objects.requireNonNull(from, "from");
@@ -89,6 +92,7 @@ public class MockAgencyService implements AgencyService {
                 200, true, lastParseError);
     }
 
+    /** Προσθέτει τα αποτελέσματα στο Outbox και επιχειρεί άμεση αποστολή. */
     @Override
     public void submitResults(List<AgencyResult> results) throws GatewayException {
         queueResults(results);
@@ -97,6 +101,7 @@ public class MockAgencyService implements AgencyService {
         }
     }
 
+    /** Δηλώνει πώληση ή ακύρωση εκτός πρακτορείων μέσω του Outbox. */
     @Override
     public void queueResults(List<AgencyResult> results) {
         if (results == null || results.isEmpty()) {
@@ -116,7 +121,7 @@ public class MockAgencyService implements AgencyService {
         Objects.requireNonNull(booking, "booking");
         Objects.requireNonNull(occurredAt, "occurredAt");
         if (booking.getSalesChannel() == SalesChannel.AGENCY) {
-            return; // Only non-agency sales (WEB / TICKET_OFFICE) are declared (§3.4)
+            return; // Δηλώνονται μόνο πωλήσεις εκτός πρακτορείων (WEB / TICKET_OFFICE) (§3.4)
         }
         String eventId = "E-" + booking.getCode() + "-" + booking.getStatus().name()
                 + "-" + eventCounter.getAndIncrement();
@@ -125,6 +130,7 @@ public class MockAgencyService implements AgencyService {
         background.execute(this::flushSalesEventsQuietly);
     }
 
+    /** Επιχειρεί αποστολή όλων των εκκρεμών αποτελεσμάτων και sales events από τα Outbox. */
     @Override
     public void flushOutbox() {
         synchronized (sendLock) {
@@ -154,6 +160,7 @@ public class MockAgencyService implements AgencyService {
         }
     }
 
+    /** Αποστέλλει τα εκκρεμή αποτελέσματα στον mock server και τα αφαιρεί από το Outbox. */
     private void flushResults() throws GatewayException {
         List<Map<String, Object>> batch = resultOutbox.pending();
         if (batch.isEmpty()) {
@@ -179,6 +186,7 @@ public class MockAgencyService implements AgencyService {
         keep(RESULTS, resultOutbox);
     }
 
+    /** Αποστέλλει τα εκκρεμή sales events στον mock server και τα αφαιρεί από το Outbox. */
     private void flushSalesEvents() throws GatewayException {
         List<Map<String, Object>> batch = salesEventOutbox.pending();
         if (batch.isEmpty()) {
@@ -235,6 +243,8 @@ public class MockAgencyService implements AgencyService {
             }
         }
     }
+
+    // ---- Μετρητές εκκρεμοτήτων Outbox ----
 
     public int pendingResultsCount() {
         return resultOutbox.size();

@@ -13,39 +13,45 @@ import java.util.Map;
 import gr.tuc.plh302.mock.SimpleJson;
 
 /**
- * [Lab 7 — DAO] What all the file DAOs do in the same way: load, store and delete records, like
- * {@code lab.af.dao.dao.FsRecipeDao}. Each concrete DAO says only how its entity becomes fields
- * ({@link #marshal}) and how it is made again from them ({@link #unMarshal}), like the methods
- * with the same names of the lab's {@code Recipe}. The text of the files is JSON.
+ * [Lab 7 — DAO] Κοινή υλοποίηση για όλα τα file DAO: φόρτωση, αποθήκευση και διαγραφή εγγραφών,
+ * όπως η {@code lab.af.dao.dao.FsRecipeDao}. Κάθε συγκεκριμένο DAO ορίζει μόνο πώς η οντότητά του
+ * μετατρέπεται σε πεδία ({@link #marshal}) και πώς ανακατασκευάζεται από αυτά ({@link #unMarshal}),
+ * όπως οι ομώνυμες μέθοδοι της κλάσης {@code Recipe} του εργαστηρίου. Το κείμενο των αρχείων είναι JSON.
  */
 abstract class FsDao<T> {
 
+    /** Ο φάκελος αποθήκευσης και cache των εγγραφών στη μνήμη. */
     private final FsFolder<T> folder;
 
+    /** Δημιουργεί το DAO πάνω στον δοθέντα φάκελο. */
     protected FsDao(FsFolder<T> folder) {
         this.folder = folder;
     }
 
-    /** The name of the entity, for the messages. */
+    /** Το όνομα της οντότητας, για τα μηνύματα καταγραφής. */
     protected abstract String entity();
 
+    /** Επιστρέφει το μοναδικό κλειδί της δοθείσας εγγραφής. */
     protected abstract String keyOf(T record);
 
+    /** Μετατρέπει την εγγραφή σε χάρτη πεδίων JSON. */
     protected abstract Map<String, Object> marshal(T record);
 
+    /** Ανακατασκευάζει την εγγραφή από τον χάρτη πεδίων JSON. */
     protected abstract T unMarshal(Map<String, Object> fields);
 
-    /** The order in which the records are made again. By default the order of the file names. */
+    /** Η σειρά με την οποία ανακατασκευάζονται οι εγγραφές. Από προεπιλογή η σειρά των ονομάτων αρχείων. */
     protected void sort(List<Map<String, Object>> files) {
     }
 
-    /** The key may have characters that are not allowed in a file name. */
+    /** Κωδικοποιεί το κλειδί, επειδή μπορεί να περιέχει χαρακτήρες που δεν επιτρέπονται σε όνομα αρχείου. */
     protected String fileName(String key) {
         return URLEncoder.encode(key, StandardCharsets.UTF_8) + ".json";
     }
 
-    // ---------------- load / store / delete ----------------
+    // ---------------- Φόρτωση / Αποθήκευση / Διαγραφή ----------------
 
+    /** Φορτώνει και επιστρέφει όλες τις εγγραφές του φακέλου. */
     protected List<T> loadAll() {
         synchronized (folder) {
             loadFiles();
@@ -53,6 +59,7 @@ abstract class FsDao<T> {
         }
     }
 
+    /** Φορτώνει και επιστρέφει την εγγραφή με το δοθέν κλειδί, ή null αν δεν υπάρχει. */
     protected T load(String key) {
         synchronized (folder) {
             loadFiles();
@@ -60,6 +67,7 @@ abstract class FsDao<T> {
         }
     }
 
+    /** Αποθηκεύει ή ενημερώνει την εγγραφή στον φάκελο και στο αντίστοιχο αρχείο JSON. */
     protected boolean store(T record) {
         synchronized (folder) {
             loadFiles();
@@ -69,6 +77,7 @@ abstract class FsDao<T> {
         }
     }
 
+    /** Διαγράφει την εγγραφή με το δοθέν κλειδί από τη cache και από το σύστημα αρχείων. */
     protected boolean delete(String key) {
         synchronized (folder) {
             loadFiles();
@@ -82,7 +91,7 @@ abstract class FsDao<T> {
         }
     }
 
-    /** Reads the files once. As in the lab, a file that cannot be read does not stop the others. */
+    /** Διαβάζει τα αρχεία μία φορά. Όπως στο εργαστήριο, ένα αρχείο που δεν μπορεί να διαβαστεί δεν εμποδίζει τα υπόλοιπα. */
     private void loadFiles() {
         if (folder.loaded) {
             return;
@@ -107,31 +116,36 @@ abstract class FsDao<T> {
         }
     }
 
-    // ---------------- reading the fields of a file ----------------
+    // ---------------- Ανάγνωση των πεδίων ενός αρχείου ----------------
 
+    /** Επιστρέφει το πεδίο ως κείμενο (ή null). */
     protected static String text(Map<String, Object> fields, String name) {
         Object value = fields.get(name);
         return value == null ? null : value.toString();
     }
 
+    /** Επιστρέφει το πεδίο ως ακέραιο (int). */
     protected static int integer(Map<String, Object> fields, String name) {
         return ((Number) fields.get(name)).intValue();
     }
 
+    /** Επιστρέφει το πεδίο ως δεκαδικό (double). */
     protected static double decimal(Map<String, Object> fields, String name) {
         return ((Number) fields.get(name)).doubleValue();
     }
 
+    /** Επιστρέφει το πεδίο ως boolean flag. */
     protected static boolean flag(Map<String, Object> fields, String name) {
         return Boolean.TRUE.equals(fields.get(name));
     }
 
+    /** Αναλύει το πεδίο ημερομηνίας/ώρας σε {@link LocalDateTime} (ή null). */
     protected static LocalDateTime time(Map<String, Object> fields, String name) {
         String value = text(fields, name);
         return value == null ? null : LocalDateTime.parse(value);
     }
 
-    /** A list of smaller records inside the file, e.g. the cabins of a ship. */
+    /** Μία λίστα μικρότερων εγγραφών μέσα στο αρχείο, π.χ. οι καμπίνες ενός πλοίου. */
     protected static List<Map<String, Object>> list(Map<String, Object> fields, String name) {
         List<Map<String, Object>> result = new ArrayList<Map<String, Object>>();
         for (Object item : (Collection<?>) fields.get(name)) {
@@ -144,7 +158,7 @@ abstract class FsDao<T> {
         return result;
     }
 
-    /** The record of another DAO that this one refers to. It must exist. */
+    /** Η εγγραφή ενός άλλου DAO στην οποία αναφέρεται η παρούσα. Πρέπει να υπάρχει. */
     protected static <R> R found(R record, String code) {
         if (record == null) {
             throw new IllegalArgumentException("it refers to " + code + ", which is not stored");

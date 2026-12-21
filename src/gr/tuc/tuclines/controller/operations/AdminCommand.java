@@ -1,15 +1,16 @@
 package gr.tuc.tuclines.controller.operations;
 
 /**
- * [Lab 10 — Command] Like {@code lab.com_obs.calc.Command}: one change of the administrator
- * (ship, capacity, fare, departure time) with all the data it needs, so that it can be undone.
- * The Invoker is the {@link ScheduleController}, which keeps the executed commands in its history.
+ * [Lab 10 — Command] Όπως το {@code lab.com_obs.calc.Command}: μία αλλαγή του διαχειριστή
+ * (πλοίο, χωρητικότητα, ναύλος, ώρα αναχώρησης) με όλα τα απαραίτητα δεδομένα ώστε να μπορεί
+ * να αναιρεθεί (undo). Ο Invoker είναι ο {@link ScheduleController}, ο οποίος διατηρεί
+ * τις εκτελεσμένες εντολές στο ιστορικό του.
  */
 public interface AdminCommand {
 
-    /** Makes the change. Throws IllegalStateException / IllegalArgumentException with the reason if it is not allowed. */
+    /** Εκτελεί την αλλαγή. Πετάει IllegalStateException / IllegalArgumentException με την αιτία αν δεν επιτρέπεται. */
     void execute();
 
-    /** Puts back the value from before {@link #execute()}. Throws IllegalStateException if that is no longer allowed. */
+    /** Επαναφέρει την τιμή πριν από την {@link #execute()}. Πετάει IllegalStateException αν δεν επιτρέπεται πλέον. */
     void undo();
 }

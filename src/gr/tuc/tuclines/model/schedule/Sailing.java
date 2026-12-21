@@ -17,36 +17,37 @@ import gr.tuc.tuclines.model.notification.Notification;
 import gr.tuc.tuclines.model.policy.BusinessRules;
 
 /**
- * «entity» Sailing — one specific sailing. The transition methods follow the
- * Routes state machine (8b). A transition that is not allowed throws IllegalStateException.
- * The entry actions (refunds, notifications) are done by the control classes.
+ * «entity» Sailing — ένα συγκεκριμένο δρομολόγιο. Οι μέθοδοι μετάβασης ακολουθούν το
+ * state machine των Δρομολογίων (8b). Μετάβαση που δεν επιτρέπεται προκαλεί IllegalStateException.
+ * Οι ενέργειες εισόδου (επιστροφές χρημάτων, ειδοποιήσεις) εκτελούνται από τις control κλάσεις.
  */
 public class Sailing {
 
-    /** The states of the composite state PreDeparture. */
+    /** Οι καταστάσεις της σύνθετης κατάστασης PreDeparture. */
     private static final Set<SailingStatus> PRE_DEPARTURE =
             EnumSet.of(SailingStatus.SCHEDULED, SailingStatus.CHECK_IN_OPEN, SailingStatus.CHECK_IN_CLOSED);
 
-    /** ADDITION (not in the diagram): sailingId, e.g. "T101-20270706". */
+    /** ΠΡΟΣΘΗΚΗ (δεν υπάρχει στο διάγραμμα): sailingId, π.χ. "T101-20270706". */
     private final String id;
-    /** Sailing 0..* — follows — 1 Route */
+    /** Συσχέτιση: Sailing 0..* — ακολουθεί — 1 Route */
     private final Route route;
-    /** Sailing 0..* — operates — 1 Ship */
+    /** Συσχέτιση: Sailing 0..* — εκτελείται με — 1 Ship */
     private Ship ship;
-    /** Sailing 0..* — generates — 0..1 SailingTemplate */
+    /** Συσχέτιση: Sailing 0..* — παράγεται από — 0..1 SailingTemplate */
     private final SailingTemplate template;
 
     private final LocalDateTime scheduledDeparture;
     private LocalDateTime estimatedDeparture;
     private SailingStatus status = SailingStatus.SCHEDULED;
-    /** History state (H) of PreDeparture: where it returns when the ban ends. */
+    /** Κατάσταση ιστορικού (H) της PreDeparture: πού επιστρέφει όταν λήξει το απαγορευτικό. */
     private SailingStatus statusBeforeDelay;
 
-    /** Booking 0..* — made for — 1 Sailing */
+    /** Συσχέτιση: Booking 0..* — αφορά — 1 Sailing */
     private final List<Booking> bookings = new ArrayList<>();
-    /** Notification 0..* — concerns — 1 Sailing */
+    /** Συσχέτιση: Notification 0..* — αφορά — 1 Sailing */
     private final List<Notification> notifications = new ArrayList<>();
 
+    /** Δημιουργεί δρομολόγιο με αναγνωριστικό, γραμμή, πλοίο, πρότυπο (προαιρετικό) και προγραμματισμένη αναχώρηση. */
     public Sailing(String id, Route route, Ship ship, SailingTemplate template, LocalDateTime scheduledDeparture) {
         this.id = Objects.requireNonNull(id, "id");
         this.route = Objects.requireNonNull(route, "route");
@@ -57,24 +58,24 @@ public class Sailing {
     }
 
     // ------------------------------------------------------------------
-    // Transitions (Routes state machine)
+    // Μεταβάσεις κατάστασης (state machine Δρομολογίων)
     // ------------------------------------------------------------------
 
-    /** Scheduled -> CheckInOpen, 3 hours before (FR-CHK-01). */
+    /** Scheduled -> CheckInOpen, 3 ώρες πριν από τον απόπλου (FR-CHK-01). */
     public void openCheckIn() {
         require(status == SailingStatus.SCHEDULED, "openCheckIn");
         status = SailingStatus.CHECK_IN_OPEN;
     }
 
-    /** CheckInOpen -> CheckInClosed, 30 minutes before (FR-CHK-03). */
+    /** CheckInOpen -> CheckInClosed, 30 λεπτά πριν από τον απόπλου (FR-CHK-03). */
     public void closeCheckIn() {
         require(status == SailingStatus.CHECK_IN_OPEN, "closeCheckIn");
         status = SailingStatus.CHECK_IN_CLOSED;
     }
 
     /**
-     * PreDeparture -> Delayed because of a ban (FR-OPS-02). If it is already Delayed,
-     * only the estimated time is updated (the ban was extended).
+     * PreDeparture -> Delayed λόγω απαγορευτικού απόπλου (FR-OPS-02). Αν είναι ήδη Delayed,
+     * ενημερώνεται μόνο η εκτιμώμενη ώρα αναχώρησης (το απαγορευτικό παρατάθηκε).
      */
     public void delay(LocalDateTime newEstimatedDeparture) {
         Objects.requireNonNull(newEstimatedDeparture, "newEstimatedDeparture");
@@ -87,9 +88,9 @@ public class Sailing {
     }
 
     /**
-     * New departure time when the sailing ban is lifted: from Delayed ("sailing ban lifted
-     * [delay < 3 hours]") it returns to the state before the delay (H). Only the weather
-     * policy calls it; the administrator uses {@link #reschedule(LocalDateTime)}.
+     * Νέα ώρα αναχώρησης όταν αρθεί το απαγορευτικό: από Delayed («άρση απαγορευτικού
+     * [καθυστέρηση < 3 ώρες]») επιστρέφει στην κατάσταση πριν από την καθυστέρηση (H). Καλείται
+     * μόνο από την πολιτική καιρού· ο διαχειριστής χρησιμοποιεί τη μέθοδο {@link #reschedule(LocalDateTime)}.
      */
     public void changeTime(LocalDateTime newDeparture) {
         Objects.requireNonNull(newDeparture, "newDeparture");
@@ -102,8 +103,8 @@ public class Sailing {
     }
 
     /**
-     * Time change by the administrator (FR-ADM-07). The state does not change: a Delayed
-     * sailing stays Delayed, because only the end of the ban lifts it.
+     * Αλλαγή ώρας από τον διαχειριστή (FR-ADM-07). Η κατάσταση δεν αλλάζει: ένα Delayed
+     * δρομολόγιο παραμένει Delayed, διότι μόνο η λήξη του απαγορευτικού την αίρει.
      */
     public void reschedule(LocalDateTime newDeparture) {
         Objects.requireNonNull(newDeparture, "newDeparture");
@@ -112,8 +113,8 @@ public class Sailing {
     }
 
     /**
-     * PreDeparture or Delayed -> Cancelled: by the administrator (FR-ADM-08), for a delay
-     * >= cancelDelayLimit (FR-OPS-03) or for a forecast >= the limit of the ship (FR-OPS-04).
+     * PreDeparture ή Delayed -> Cancelled: από τον διαχειριστή (FR-ADM-08), για καθυστέρηση
+     * >= cancelDelayLimit (FR-OPS-03) ή για πρόγνωση >= από το όριο του πλοίου (FR-OPS-04).
      */
     public void cancel() {
         require(isPreDeparture() || status == SailingStatus.DELAYED, "cancel");
@@ -121,19 +122,19 @@ public class Sailing {
         statusBeforeDelay = null;
     }
 
-    /** CheckInClosed -> Departed, when the departure time comes. */
+    /** CheckInClosed -> Departed, όταν έρθει η ώρα αναχώρησης. */
     public void depart() {
         require(status == SailingStatus.CHECK_IN_CLOSED, "depart");
         status = SailingStatus.DEPARTED;
     }
 
-    /** Departed -> Completed, on arrival. */
+    /** Departed -> Completed, κατά την άφιξη. */
     public void complete() {
         require(status == SailingStatus.DEPARTED, "complete");
         status = SailingStatus.COMPLETED;
     }
 
-    /** Changes the ship only if the bookings fit (FR-ADM-02, BR-07). */
+    /** Αλλάζει το πλοίο μόνο αν χωρούν οι υπάρχουσες κρατήσεις (FR-ADM-02, BR-07). */
     public boolean changeShip(Ship newShip) {
         Objects.requireNonNull(newShip, "newShip");
         if (!(isPreDeparture() || status == SailingStatus.DELAYED) || !newShip.fitsBookings(this)) {
@@ -144,39 +145,42 @@ public class Sailing {
     }
 
     // ------------------------------------------------------------------
-    // Queries
+    // Ερωτήματα διαθεσιμότητας και κατάστασης (Queries)
     // ------------------------------------------------------------------
 
+    /** Επιστρέφει true αν το δρομολόγιο βρίσκεται σε κατάσταση PreDeparture. */
     public boolean isPreDeparture() {
         return PRE_DEPARTURE.contains(status);
     }
 
-    /** Free units of the category (seats, or cabins for CABIN_2/CABIN_4). */
+    /** Ελεύθερες μονάδες της κατηγορίας (θέσεις, ή καμπίνες για CABIN_2/CABIN_4). */
     public int availableSeats(SeatCategory category) {
         return ship.capacity(category) - bookedUnits(category);
     }
 
+    /** Ελεύθερες θέσεις γκαράζ για τον συγκεκριμένο τύπο οχήματος. */
     public int availableSpaces(VehicleType type) {
         return ship.capacity(type) - bookedUnits(type);
     }
 
-    /** Units held by the Held/Paid bookings (one shared stock for all channels). */
+    /** Μονάδες που δεσμεύονται από κρατήσεις Held/Paid (ένα κοινό απόθεμα για όλα τα κανάλια). */
     public int bookedUnits(SeatCategory category) {
         return bookings.stream().filter(Booking::holdsCapacity).mapToInt(b -> b.unitsOf(category)).sum();
     }
 
+    /** Θέσεις οχημάτων που δεσμεύονται από κρατήσεις Held/Paid. */
     public int bookedUnits(VehicleType type) {
         return bookings.stream().filter(Booking::holdsCapacity).mapToInt(b -> b.unitsOf(type)).sum();
     }
 
-    /** Minutes of delay compared to the original time (0 if there is no delay). */
+    /** Λεπτά καθυστέρησης σε σχέση με την αρχική ώρα (0 αν δεν υπάρχει καθυστέρηση). */
     public int delayMinutes() {
         return (int) Math.max(0, Duration.between(scheduledDeparture, estimatedDeparture).toMinutes());
     }
 
     /**
-     * Are sales open at time {@code now}? They close 30 minutes before for passengers
-     * and 1 hour before for vehicles (FR-CHK-03, FR-CHK-04).
+     * Είναι ανοιχτές οι πωλήσεις τη χρονική στιγμή {@code now}; Κλείνουν 30 λεπτά πριν
+     * για επιβάτες και 1 ώρα πριν για οχήματα (FR-CHK-03, FR-CHK-04).
      */
     public boolean salesOpen(LocalDateTime now, boolean withVehicle) {
         boolean statusAllows = status == SailingStatus.SCHEDULED || status == SailingStatus.CHECK_IN_OPEN;
@@ -187,9 +191,10 @@ public class Sailing {
     }
 
     // ------------------------------------------------------------------
-    // Associations: called by the Booking / Notification constructors
+    // Συσχετίσεις: καλούνται από τους constructors των Booking / Notification
     // ------------------------------------------------------------------
 
+    /** Συσχετίζει μια κράτηση με το δρομολόγιο. */
     public void addBooking(Booking booking) {
         if (booking.getSailing() != this) {
             throw new IllegalArgumentException("The booking concerns another sailing");
@@ -199,11 +204,12 @@ public class Sailing {
         }
     }
 
-    /** Called by {@link Booking#discard()}. */
+    /** Καλείται από τη μέθοδο {@link Booking#discard()}. */
     public void removeBooking(Booking booking) {
         bookings.remove(booking);
     }
 
+    /** Καταχωρίζει μια ειδοποίηση στη λίστα ειδοποιήσεων του δρομολογίου. */
     public void addNotification(Notification notification) {
         if (!notifications.contains(notification)) {
             notifications.add(notification);
@@ -211,8 +217,8 @@ public class Sailing {
     }
 
     /**
-     * [Lab 7 — DAO] Used only by the FsSailingDao: gives back the stored state to a sailing that
-     * was just made again from its file. It is not a transition of the state machine.
+     * [Lab 7 — DAO] Χρησιμοποιείται μόνο από το FsSailingDao: επαναφέρει την αποθηκευμένη κατάσταση σε ένα δρομολόγιο
+     * που μόλις ανακατασκευάστηκε από το αρχείο του. Δεν αποτελεί μετάβαση του state machine.
      */
     public void restore(SailingStatus status, LocalDateTime estimatedDeparture, SailingStatus statusBeforeDelay) {
         this.status = Objects.requireNonNull(status, "status");
@@ -226,6 +232,7 @@ public class Sailing {
         }
     }
 
+    // Getters
     public String getId() { return id; }
     public Route getRoute() { return route; }
     public Ship getShip() { return ship; }

@@ -9,18 +9,19 @@ import gr.tuc.tuclines.model.schedule.Sailing;
 import gr.tuc.tuclines.model.schedule.SailingStatus;
 import gr.tuc.tuclines.model.schedule.Season;
 
-/** «entity» Vehicle — vehicle of a booking with exactly one driver (FR-BK-07, BR-03). */
+/** «entity» Vehicle — όχημα μιας κράτησης με ακριβώς έναν οδηγό (FR-BK-07, BR-03). */
 public class Vehicle {
 
     private final VehicleType type;
     private final String licensePlate;
     private boolean boarded;
 
-    /** Vehicle 0..1 — driven by — 1 Passenger */
+    /** Vehicle 0..1 — οδηγείται από — 1 Passenger */
     private final Passenger driver;
-    /** Booking 1 ◆— includes — 0..* Vehicle */
+    /** Booking 1 ◆— περιλαμβάνει — 0..* Vehicle */
     private Booking booking;
 
+    /** Constructor οχήματος που ελέγχει την πινακίδα και συσχετίζει τον οδηγό. */
     public Vehicle(VehicleType type, String licensePlate, Passenger driver) {
         if (licensePlate == null || licensePlate.isBlank()) {
             throw new IllegalArgumentException("A plate number is required");
@@ -31,14 +32,14 @@ public class Vehicle {
         driver.setDrivenVehicle(this);
     }
 
-    /** Vehicle fare. Discounts do not apply to vehicles (BR-01). */
+    /** Ναύλος οχήματος. Δεν εφαρμόζονται εκπτώσεις στα οχήματα (BR-01). */
     public double calculateFare() {
         Sailing sailing = requireBooking().getSailing();
         Season season = Season.of(sailing.getScheduledDeparture().toLocalDate());
         return sailing.getRoute().findFare(FareCategory.of(type), season).getPrice();
     }
 
-    /** Vehicle check-in: closes 1 hour before departure (FR-CHK-04). */
+    /** Check-in οχήματος: κλείνει 1 ώρα πριν την αναχώρηση (FR-CHK-04). */
     public void checkIn(LocalDateTime now) {
         Booking b = requireBooking();
         Sailing s = b.getSailing();
@@ -52,7 +53,7 @@ public class Vehicle {
         boarded = true;
     }
 
-    /** [Lab 7 — DAO] Used only by the FsBookingDao: the boarding as it was stored. */
+    /** [Lab 7 — DAO] Χρησιμοποιείται μόνο από το FsBookingDao: επαναφέρει την κατάσταση επιβίβασης όπως αποθηκεύτηκε. */
     public void restore(boolean boarded) {
         this.boarded = boarded;
     }
@@ -64,7 +65,7 @@ public class Vehicle {
         this.booking = booking;
     }
 
-    /** Called by {@link Booking#clearContents()}: the vehicle no longer belongs to the booking. */
+    /** Καλείται από το {@link Booking#clearContents()}: το όχημα δεν ανήκει πλέον στην κράτηση. */
     void detach() {
         this.booking = null;
     }
@@ -76,6 +77,7 @@ public class Vehicle {
         return booking;
     }
 
+    // Getters οχήματος
     public VehicleType getType() { return type; }
     public String getLicensePlate() { return licensePlate; }
     public boolean isBoarded() { return boarded; }

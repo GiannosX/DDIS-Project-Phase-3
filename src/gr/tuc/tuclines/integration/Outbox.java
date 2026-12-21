@@ -12,16 +12,19 @@ public class Outbox<T> {
 
     private final List<T> pending = new ArrayList<>();
 
+    /** Προσθέτει ένα στοιχείο στην ουρά εκκρεμοτήτων. */
     public synchronized void add(T item) {
         pending.add(item);
     }
 
+    /** Προσθέτει συλλογή στοιχείων στην ουρά εκκρεμοτήτων, αν δεν είναι null. */
     public synchronized void addAll(Collection<T> items) {
         if (items != null) {
             pending.addAll(items);
         }
     }
 
+    /** Επιστρέφει το πλήθος των εκκρεμών στοιχείων. */
     public synchronized int size() {
         return pending.size();
     }
@@ -36,6 +39,7 @@ public class Outbox<T> {
         pending.removeAll(sent);
     }
 
+    /** Ελέγχει αν δεν υπάρχουν εκκρεμή στοιχεία. */
     public synchronized boolean isEmpty() {
         return pending.isEmpty();
     }

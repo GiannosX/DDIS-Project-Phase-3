@@ -27,6 +27,7 @@ public class LoginView extends JPanel {
     JPasswordField password;
     JButton loginButton, registerButton, backButton;
 
+    /** Δημιουργεί την οθόνη σύνδεσης χρήστη με email και password. */
     public LoginView() {
         setLayout(new BorderLayout());
         setBorder(new EmptyBorder(30, 120, 30, 120));
@@ -55,6 +56,7 @@ public class LoginView extends JPanel {
         password.setActionCommand("Login");
     }
 
+    /** Αλλάζει τον τίτλο της οθόνης ανάλογα με τον επιλεγμένο ρόλο. */
     public void setTitle(String title) {
         titleLabel.setText(title);
     }
@@ -64,6 +66,7 @@ public class LoginView extends JPanel {
         registerButton.setVisible(visible);
     }
 
+    // Getters / setters πεδίων σύνδεσης
     public String getEmail() {
         return email.getText().trim();
     }
@@ -76,11 +79,13 @@ public class LoginView extends JPanel {
         email.setText(text);
     }
 
+    /** Καθαρίζει τα πεδία email και password. */
     public void clear() {
         email.setText("");
         password.setText("");
     }
 
+    /** Συνδέει παρατηρητή στα κουμπιά σύνδεσης, εγγραφής, επιστροφής και στο πεδίο κωδικού. */
     public void addButtonObserver(ActionListener listener) {
         loginButton.addActionListener(listener);
         registerButton.addActionListener(listener);

@@ -10,11 +10,15 @@ import gr.tuc.tuclines.model.schedule.Sailing;
 import gr.tuc.tuclines.model.schedule.SailingStatus;
 import gr.tuc.tuclines.model.weather.WeatherReport;
 
+/**
+ * Κλάση δοκιμών για τον έλεγχο των κανόνων καιρού από το {@link WeatherPolicyEngine}.
+ */
 public class WeatherPolicyEngineTest {
 
     private static final LocalDateTime DEPARTURE =
             LocalDateTime.of(2027, 7, 6, 15, 0);
 
+    /** Εκτελεί τα σενάρια προειδοποιήσεων, απαγορευτικού απόπλου, καθυστερήσεων και ακυρώσεων. */
     public static void main(String[] args) {
 
         WeatherPolicyEngine engine = new WeatherPolicyEngine();

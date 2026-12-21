@@ -41,6 +41,6 @@ public interface AgencyService {
 
     /** Ξαναδοκιμάζει την αποστολή όσων αποτελεσμάτων/δηλώσεων εκκρεμούν στο Outbox (NFR-05). */
     default void flushOutbox() {
-        // optional for stub implementations
+        // προαιρετικό για υλοποιήσεις stub
     }
 }

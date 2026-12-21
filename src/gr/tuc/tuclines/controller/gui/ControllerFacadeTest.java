@@ -68,6 +68,7 @@ public class ControllerFacadeTest {
         }
     }
 
+    /** Εκτελεί σενάριο ολοκληρωμένου ελέγχου όλων των ροών μέσω του {@link ControllerFacade}. */
     public static void main(String[] args) {
         // ---- Δεδομένα ----
         DAOFactory dao = DAOFactory.getDAOFactory();
@@ -297,6 +298,7 @@ public class ControllerFacadeTest {
         System.exit(failures == 0 ? 0 : 1);
     }
 
+    /** Προχωρά την προσομοίωση ωριαία μέχρι τη δοθείσα ώρα, συλλέγοντας τις γραμμές log. */
     private static List<String> stepUntil(ControllerFacade facade, LocalDateTime time) {
         List<String> lines = new ArrayList<>();
         while (facade.currentTime().isBefore(time)) {
@@ -316,6 +318,7 @@ public class ControllerFacadeTest {
         }
     }
 
+    /** Επιστρέφει το μοναδικό δρομολόγιο της λίστας, ή πετά εξαίρεση αν δεν είναι ακριβώς ένα. */
     private static Sailing only(List<Sailing> sailings) {
         if (sailings.size() != 1) {
             throw new IllegalStateException("Expected one sailing, found " + sailings.size());
@@ -323,6 +326,7 @@ public class ControllerFacadeTest {
         return sailings.get(0);
     }
 
+    /** Μετρά πόσες ειδοποιήσεις συγκεκριμένου τύπου έχουν σταλεί. */
     private static int count(List<Notification> sent, NotificationType type) {
         return (int) sent.stream().filter(n -> n.getType() == type).count();
     }
@@ -338,6 +342,7 @@ public class ControllerFacadeTest {
         }
     }
 
+    /** Καταγράφει το αποτέλεσμα (PASS/FAIL) ενός ελέγχου και αυξάνει τον μετρητή αποτυχιών. */
     private static void check(String name, boolean ok) {
         System.out.println((ok ? "PASS: " : "FAIL: ") + name);
         if (!ok) {

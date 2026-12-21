@@ -16,7 +16,7 @@ import gr.tuc.tuclines.model.fleet.Port;
 import gr.tuc.tuclines.model.weather.WeatherReport;
 
 /**
- * Adapter Design Pattern .
+ * Adapter Design Pattern.
  * Προσαρμόζει τα δεδομένα JSON του MeteoSub Pro
  * στην κοινή διεπαφή WeatherService.
  */
@@ -32,11 +32,13 @@ public class MeteoSubAdapter implements WeatherService {
     private final NetDataManager gateway;
     private final Function<String, Port> ports;
 
+    /** Δημιουργεί adapter για MeteoSub χρησιμοποιώντας το προεπιλεγμένο DAO λιμανιών. */
     public MeteoSubAdapter(NetDataManager gateway) {
 
         this(gateway, WeatherBulletin::resolvePort);
     }
 
+    /** Δημιουργεί adapter για MeteoSub με προσαρμοσμένη συνάρτηση επίλυσης λιμανιών. */
     public MeteoSubAdapter(
             NetDataManager gateway,
             Function<String, Port> ports) {

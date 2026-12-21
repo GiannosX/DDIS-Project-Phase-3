@@ -8,8 +8,8 @@ import java.util.Base64;
 import java.util.Objects;
 
 /**
- * «entity» User (abstract) — common data of Customer, Administrator and PortEmployee.
- * The password is never stored as it is: a salted hash is kept (NFR-08).
+ * «entity» User (abstract) — κοινά στοιχεία των Customer, Administrator και PortEmployee.
+ * Ο κωδικός πρόσβασης δεν αποθηκεύεται ποτέ σε απλό κείμενο: διατηρείται salted hash (NFR-08).
  */
 public abstract class User {
 
@@ -17,15 +17,17 @@ public abstract class User {
 
     private String fullName;
     private String email;
-    /** The password field of the diagram: stored as "salt:hash". */
+    /** Το πεδίο password του διαγράμματος: αποθηκεύεται στη μορφή "salt:hash". */
     private String password;
 
+    /** Δημιουργεί χρήστη επικυρώνοντας ονοματεπώνυμο, email και κωδικό πρόσβασης. */
     protected User(String fullName, String email, String plainPassword) {
         setFullName(fullName);
         setEmail(email);
         changePassword(plainPassword);
     }
 
+    /** Επαληθεύει αν ο δοθείς κωδικός σε απλό κείμενο αντιστοιχεί στο αποθηκευμένο salted hash. */
     public boolean checkPassword(String plainPassword) {
         if (plainPassword == null) {
             return false;
@@ -36,6 +38,7 @@ public abstract class User {
         return MessageDigest.isEqual(expected, actual);
     }
 
+    /** Επικυρώνει (τουλάχιστον 8 χαρακτήρες) και αποθηκεύει νέο salted SHA-256 hash κωδικού. */
     public final void changePassword(String plainPassword) {
         if (plainPassword == null || plainPassword.length() < 8) {
             throw new IllegalArgumentException("The password must have at least 8 characters");
@@ -56,14 +59,15 @@ public abstract class User {
         }
     }
 
-    /** [Lab 7 — DAO] Used only by the FsCustomerDao: the salted hash, never the password (NFR-08). */
+    /** [Lab 7 — DAO] Χρησιμοποιείται μόνο από το FsCustomerDao: επιστρέφει το salted hash, ποτέ τον κωδικό (NFR-08). */
     public String getPasswordHash() { return password; }
 
-    /** [Lab 7 — DAO] Used only by the FsCustomerDao: the hash as it was stored. */
+    /** [Lab 7 — DAO] Χρησιμοποιείται μόνο από το FsCustomerDao: επαναφέρει το hash όπως αποθηκεύτηκε. */
     public void restorePasswordHash(String passwordHash) {
         this.password = Objects.requireNonNull(passwordHash, "passwordHash");
     }
 
+    // Getters και setters
     public String getFullName() { return fullName; }
     public String getEmail() { return email; }
 

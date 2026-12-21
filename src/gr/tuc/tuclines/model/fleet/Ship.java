@@ -9,10 +9,10 @@ import gr.tuc.tuclines.model.booking.SeatCategory;
 import gr.tuc.tuclines.model.booking.VehicleType;
 import gr.tuc.tuclines.model.schedule.Sailing;
 
-/** «entity» Ship — ship and capacities per category (PLOIA.DAT, FR-ADM-05). */
+/** «entity» Ship — πλοίο και χωρητικότητες ανά κατηγορία (PLOIA.DAT, FR-ADM-05). */
 public class Ship {
 
-    /** ADDITION (not in the diagram): shipCode, e.g. "KYD". Used by the services and the .DAT files. */
+    /** ΠΡΟΣΘΗΚΗ (δεν υπάρχει στο διάγραμμα): shipCode, π.χ. "KYD". Χρησιμοποιείται από τις υπηρεσίες και τα αρχεία .DAT. */
     private final String code;
     private String name;
     private int deckSeats;
@@ -20,12 +20,13 @@ public class Ship {
     private int carSpaces;
     private int motorcycleSpaces;
     private int truckSpaces;
-    /** Special cancellation limit in Bf (e.g. 7 for the ship Aradaina). 0 = no special limit (BR-05). */
+    /** Ειδικό όριο ακύρωσης σε Bf (π.χ. 7 για το πλοίο Αράδαινα). 0 = χωρίς ειδικό όριο (BR-05). */
     private int cancelBeaufortLimit;
 
-    /** Ship 1 ◆— has — 0..* Cabin (composition) */
+    /** Συσχέτιση: Ship 1 ◆— διαθέτει — 0..* Cabin (σύνθεση) */
     private final List<Cabin> cabins = new ArrayList<>();
 
+    /** Δημιουργεί πλοίο με κωδικό, όνομα, χωρητικότητες και όριο Beaufort ακύρωσης. */
     public Ship(String code, String name, int deckSeats, int numberedSeats,
                 int carSpaces, int motorcycleSpaces, int truckSpaces, int cancelBeaufortLimit) {
         this.code = Objects.requireNonNull(code, "code");
@@ -34,6 +35,7 @@ public class Ship {
         setCancelBeaufortLimit(cancelBeaufortLimit);
     }
 
+    /** Προσθέτει νέα καμπίνα (2 ή 4 κλινών) στο πλοίο. */
     public Cabin addCabin(String number, int beds) {
         boolean exists = cabins.stream().anyMatch(c -> c.getNumber().equals(number));
         if (exists) {
@@ -44,14 +46,17 @@ public class Ship {
         return cabin;
     }
 
+    /** Επιστρέφει τον συνολικό αριθμό καμπινών του πλοίου. */
     public int cabinCount() {
         return cabins.size();
     }
 
+    /** Επιστρέφει τον αριθμό καμπινών για τη συγκεκριμένη {@link SeatCategory}. */
     public int cabinCount(SeatCategory category) {
         return (int) cabins.stream().filter(c -> c.category() == category).count();
     }
 
+    /** Επιστρέφει τη χωρητικότητα του πλοίου για τη συγκεκριμένη κατηγορία θέσης/καμπίνας. */
     public int capacity(SeatCategory category) {
         switch (category) {
             case DECK: return deckSeats;
@@ -60,6 +65,7 @@ public class Ship {
         }
     }
 
+    /** Επιστρέφει τη χωρητικότητα του πλοίου για τον συγκεκριμένο τύπο οχήματος. */
     public int capacity(VehicleType type) {
         switch (type) {
             case CAR:  return carSpaces;
@@ -68,7 +74,7 @@ public class Ship {
         }
     }
 
-    /** Do the existing bookings of the sailing fit in this ship? (FR-ADM-02, BR-07) */
+    /** Ελέγχει αν οι υπάρχουσες κρατήσεις του δρομολογίου χωρούν σε αυτό το πλοίο (FR-ADM-02, BR-07). */
     public boolean fitsBookings(Sailing sailing) {
         for (SeatCategory c : SeatCategory.values()) {
             if (sailing.bookedUnits(c) > capacity(c)) {
@@ -83,10 +89,12 @@ public class Ship {
         return true;
     }
 
+    /** Επιστρέφει true αν το πλοίο έχει ειδικό όριο Beaufort ακύρωσης. */
     public boolean hasCancelBeaufortLimit() {
         return cancelBeaufortLimit > 0;
     }
 
+    /** Ενημερώνει τις χωρητικότητες επιβατών και οχημάτων του πλοίου. */
     public final void setCapacity(int deckSeats, int numberedSeats, int carSpaces, int motorcycleSpaces, int truckSpaces) {
         if (deckSeats < 0 || numberedSeats < 0 || carSpaces < 0 || motorcycleSpaces < 0 || truckSpaces < 0) {
             throw new IllegalArgumentException("Capacities cannot be negative");
@@ -98,6 +106,7 @@ public class Ship {
         this.truckSpaces = truckSpaces;
     }
 
+    /** Ορίζει το ειδικό όριο ανέμου σε κλίμακα Beaufort (0-12, όπου 0 = χωρίς όριο). */
     public final void setCancelBeaufortLimit(int cancelBeaufortLimit) {
         if (cancelBeaufortLimit < 0 || cancelBeaufortLimit > 12) {
             throw new IllegalArgumentException("The Beaufort scale is 0-12 (0 = no limit)");
@@ -105,6 +114,7 @@ public class Ship {
         this.cancelBeaufortLimit = cancelBeaufortLimit;
     }
 
+    // Getters και setters
     public String getCode() { return code; }
     public String getName() { return name; }
     public void setName(String name) { this.name = Objects.requireNonNull(name); }

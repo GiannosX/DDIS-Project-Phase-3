@@ -58,6 +58,7 @@ public class BookingView extends JPanel {
 
     JButton backButton, holdButton;
 
+    /** Δημιουργεί την οθόνη εισαγωγής στοιχείων επιβατών, καμπίνας και οχήματος. */
     public BookingView() {
         setLayout(new BorderLayout(8, 8));
         setBorder(new EmptyBorder(10, 10, 10, 10));
@@ -160,6 +161,7 @@ public class BookingView extends JPanel {
         updateCount(0);
     }
 
+    /** Εμφανίζει τα στοιχεία του επιλεγμένου δρομολογίου και ενημερώνει τον χρόνο δέσμευσης στο κουμπί. */
     public void setSailing(Sailing s) {
         sailingLabel.setText("Δρομολόγιο " + s.getId() + ": " + s.getRoute().getDeparturePort().getName() + " → "
                 + s.getRoute().getArrivalPort().getName() + ", " + Ui.format(s.getEstimatedDeparture())
@@ -173,6 +175,7 @@ public class BookingView extends JPanel {
         cabin.setEnabled(getSeatCategory().isCabin());
     }
 
+    // Getters στοιχείων επιβάτη και επιλογής θέσης/καμπίνας
     public SeatCategory getSeatCategory() {
         return (SeatCategory) seatCategory.getSelectedItem();
     }
@@ -202,6 +205,7 @@ public class BookingView extends JPanel {
         return assistance.isSelected();
     }
 
+    /** Καθαρίζει τη φόρμα επιβάτη και επαναφέρει την εστίαση στο ονοματεπώνυμο. */
     public void clearPassengerForm() {
         fullName.setText("");
         idNumber.setText("");
@@ -211,6 +215,7 @@ public class BookingView extends JPanel {
         fullName.requestFocusInWindow();
     }
 
+    /** Εμφανίζει τους επιβάτες της κράτησης, ενημερώνοντας και τη λίστα υποψήφιων οδηγών. */
     public void showPassengers(List<PassengerData> passengers) {
         passengerList.setListData(passengers.toArray(new PassengerData[0]));
         String[] names = new String[passengers.size()];
@@ -221,10 +226,12 @@ public class BookingView extends JPanel {
         updateCount(passengers.size());
     }
 
+    /** @return ο δείκτης του επιλεγμένου επιβάτη στη λίστα, ή -1 */
     public int getSelectedPassengerIndex() {
         return passengerList.getSelectedIndex();
     }
 
+    // Getters στοιχείων οχήματος
     public VehicleType getVehicleType() {
         return (VehicleType) vehicleType.getSelectedItem();
     }
@@ -242,28 +249,34 @@ public class BookingView extends JPanel {
         return (String) driver.getSelectedItem();
     }
 
+    /** Καθαρίζει το πεδίο πινακίδας οχήματος. */
     public void clearVehicleForm() {
         plate.setText("");
     }
 
+    /** Εμφανίζει τα οχήματα της κράτησης στη λίστα. */
     public void showVehicles(List<VehicleData> vehicles) {
         vehicleList.setListData(vehicles.toArray(new VehicleData[0]));
     }
 
+    /** @return ο δείκτης του επιλεγμένου οχήματος στη λίστα, ή -1 */
     public int getSelectedVehicleIndex() {
         return vehicleList.getSelectedIndex();
     }
 
+    /** Επαναφέρει τις φόρμες επιβάτη, οχήματος και κατηγορίας θέσης. */
     public void reset() {
         clearPassengerForm();
         clearVehicleForm();
         seatCategory.setSelectedIndex(0);
     }
 
+    /** Ενημερώνει την ένδειξη πλήθους επιβατών σε σχέση με το ανώτατο όριο. */
     private void updateCount(int n) {
         countLabel.setText("Επιβάτες: " + n + " / " + BusinessRules.MAX_PASSENGERS_PER_BOOKING);
     }
 
+    /** Συνδέει παρατηρητή στα κουμπιά προσθήκης/αφαίρεσης, επιστροφής και δέσμευσης. */
     public void addButtonObserver(ActionListener listener) {
         addPassenger.addActionListener(listener);
         removePassenger.addActionListener(listener);

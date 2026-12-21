@@ -8,17 +8,21 @@ import java.util.Map;
 
 import gr.tuc.tuclines.model.schedule.SailingTemplate;
 
-/** [Lab 7 — DAO] File implementation, like {@code FsRecipeDao}: a sailing template. */
+/** [Lab 7 — DAO] Υλοποίηση αρχείων, όπως η {@code FsRecipeDao}: ένα πρότυπο δρομολογίου ({@link SailingTemplate}). */
 public class FsSailingTemplateDao extends FsDao<SailingTemplate> implements SailingTemplateDAO {
 
+    // DAOs αναφοράς για την επίλυση διαδρομής και πλοίου κατά την ανάγνωση
     private final RouteDAO routeDAO;
     private final ShipDAO shipDAO;
 
+    /** Δημιουργεί το DAO προτύπων δρομολογίων με τον φάκελο αποθήκευσης και τα απαραίτητα DAOs. */
     public FsSailingTemplateDao(FsFolder<SailingTemplate> folder, RouteDAO routeDAO, ShipDAO shipDAO) {
         super(folder);
         this.routeDAO = routeDAO;
         this.shipDAO = shipDAO;
     }
+
+    // Μέθοδοι CRUD του interface SailingTemplateDAO
 
     @Override
     public List<SailingTemplate> loadSailingTemplates() {
@@ -39,6 +43,8 @@ public class FsSailingTemplateDao extends FsDao<SailingTemplate> implements Sail
     public boolean deleteSailingTemplate(String code) {
         return delete(code);
     }
+
+    // Μετατροπή οντότητας από και προς Map για αποθήκευση σε αρχείο
 
     @Override
     protected String entity() {

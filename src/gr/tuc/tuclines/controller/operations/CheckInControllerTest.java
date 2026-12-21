@@ -8,8 +8,12 @@ import gr.tuc.tuclines.model.fleet.*;
 import gr.tuc.tuclines.model.schedule.*;
 import gr.tuc.tuclines.model.users.PortEmployee;
 
+/**
+ * Κλάση δοκιμών για τον έλεγχο της λειτουργίας του {@link CheckInController}.
+ */
 public class CheckInControllerTest {
 
+    /** Εκτελεί τα σενάρια ελέγχου check-in, επιβίβασης και μεταβάσεων δρομολογίου. */
     public static void main(String[] args) {
 
         CheckInController controller =

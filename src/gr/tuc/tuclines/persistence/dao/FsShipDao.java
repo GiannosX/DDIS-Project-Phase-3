@@ -8,12 +8,15 @@ import java.util.Map;
 import gr.tuc.tuclines.model.fleet.Cabin;
 import gr.tuc.tuclines.model.fleet.Ship;
 
-/** [Lab 7 — DAO] File implementation, like {@code FsRecipeDao}: a ship, its capacities and cabins. */
+/** [Lab 7 — DAO] Υλοποίηση αρχείων, όπως η {@code FsRecipeDao}: ένα πλοίο, οι χωρητικότητές του και οι καμπίνες του. */
 public class FsShipDao extends FsDao<Ship> implements ShipDAO {
 
+    /** Δημιουργεί το DAO πλοίων με τον καθορισμένο φάκελο αποθήκευσης. */
     public FsShipDao(FsFolder<Ship> folder) {
         super(folder);
     }
+
+    // Μέθοδοι CRUD του interface ShipDAO
 
     @Override
     public List<Ship> loadShips() {
@@ -34,6 +37,8 @@ public class FsShipDao extends FsDao<Ship> implements ShipDAO {
     public boolean deleteShip(String code) {
         return delete(code);
     }
+
+    // Μετατροπή πλοίου και καμπινών από και προς Map για αποθήκευση σε αρχείο
 
     @Override
     protected String entity() {

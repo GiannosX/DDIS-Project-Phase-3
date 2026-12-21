@@ -4,8 +4,8 @@ import java.time.LocalDateTime;
 import java.util.Objects;
 
 /**
- * «entity» SystemSettings — where the system was when it was stored: the time of its clock and the
- * end of the simulation that it suggests. The limits of the {@link OperatingPolicy} are stored with them.
+ * «entity» SystemSettings — η κατάσταση χρόνου του συστήματος κατά την αποθήκευση: η ώρα του ρολογιού του
+ * και η προτεινόμενη λήξη της προσομοίωσης. Τα όρια της {@link OperatingPolicy} αποθηκεύονται μαζί τους.
  */
 public class SystemSettings {
 
@@ -15,6 +15,7 @@ public class SystemSettings {
     private final LocalDateTime agencyFetchedUntil;
     private final LocalDateTime weatherFetchedUntil;
 
+    /** Δημιουργεί αντικείμενο ρυθμίσεων συστήματος με την τρέχουσα ώρα και τη λήξη προσομοίωσης. */
     public SystemSettings(LocalDateTime currentTime, LocalDateTime simulationEnd) {
         this(currentTime, simulationEnd, null, null);
     }
@@ -26,6 +27,8 @@ public class SystemSettings {
         this.agencyFetchedUntil = agencyFetchedUntil;
         this.weatherFetchedUntil = weatherFetchedUntil;
     }
+
+    // Getters
 
     public LocalDateTime getCurrentTime() { return currentTime; }
     public LocalDateTime getSimulationEnd() { return simulationEnd; }

@@ -46,6 +46,7 @@ public class ScheduleView extends JPanel {
     JButton changeTime, delay, changeShip, cancel, refresh, undo;
     private final List<Sailing> shown = new ArrayList<>();
 
+    /** Δημιουργεί την οθόνη διαχείρισης δρομολογίων με φίλτρο, πίνακα και ιστορικό αλλαγών. */
     public ScheduleView() {
         setLayout(new BorderLayout(8, 8));
         setBorder(new EmptyBorder(10, 10, 10, 10));
@@ -128,10 +129,12 @@ public class ScheduleView extends JPanel {
         add(bottom, BorderLayout.SOUTH);
     }
 
+    /** Ορίζει τα διαθέσιμα πλοία για αντικατάσταση πλοίου σε δρομολόγιο. */
     public void setShips(List<Ship> list) {
         ships.setModel(new DefaultComboBoxModel<>(list.toArray(new Ship[0])));
     }
 
+    /** Εμφανίζει τα δρομολόγια στον πίνακα διατηρώντας την τρέχουσα επιλογή αν υπάρχει ακόμη. */
     public void showSailings(List<Sailing> sailings) {
         Sailing selected = getSelectedSailing();
         shown.clear();
@@ -152,6 +155,7 @@ public class ScheduleView extends JPanel {
         }
     }
 
+    /** Φιλτράρει τις γραμμές του πίνακα βάσει κωδικού, γραμμής, πλοίου ή εκτιμώμενης ώρας. */
     private void applyFilter() {
         String text = filter.getText().trim();
         sorter.setRowFilter(text.isEmpty() ? null : RowFilter.regexFilter("(?i)" + Pattern.quote(text), 0, 1, 2, 4));
@@ -177,6 +181,7 @@ public class ScheduleView extends JPanel {
         return history.getSelectedIndex();
     }
 
+    // Getters επιλογών και πεδίων επεξεργασίας
     public Sailing getSelectedSailing() {
         int row = table.getSelectedRow();
         int index = row < 0 ? -1 : table.convertRowIndexToModel(row);
@@ -191,6 +196,7 @@ public class ScheduleView extends JPanel {
         return (Ship) ships.getSelectedItem();
     }
 
+    /** Συνδέει παρατηρητή σε όλα τα κουμπιά ενεργειών δρομολογίου και αναίρεσης. */
     public void addButtonObserver(ActionListener listener) {
         changeTime.addActionListener(listener);
         delay.addActionListener(listener);

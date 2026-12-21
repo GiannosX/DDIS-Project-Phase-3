@@ -31,6 +31,7 @@ public class PaymentMethodDialog extends JDialog {
     JButton cancelButton, saveButton;
     private boolean saved;
 
+    /** Δημιουργεί modal παράθυρο διαλόγου για προσθήκη κάρτας ή λογαριασμού IRIS. */
     public PaymentMethodDialog(Frame owner) {
         super(owner, "TUC LINES – Μέθοδοι πληρωμής [Προσθήκη]", true);
 
@@ -75,6 +76,7 @@ public class PaymentMethodDialog extends JDialog {
         setLocationRelativeTo(owner);
     }
 
+    // Getters επιλογών και στοιχείων μεθόδου πληρωμής
     public boolean isSaved() {
         return saved;
     }

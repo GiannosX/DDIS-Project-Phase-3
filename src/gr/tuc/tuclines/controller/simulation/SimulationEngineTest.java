@@ -3,8 +3,12 @@ package gr.tuc.tuclines.controller.simulation;
 
 import java.time.LocalDateTime;
 
+/**
+ * Απλή κλάση δοκιμής για την εκτέλεση του {@link SimulationEngine} και την προώθηση του ρολογιού.
+ */
 public class SimulationEngineTest {
 
+    /** Εκτελεί ένα βασικό σενάριο προσομοίωσης χωρίς εξωτερικές εξαρτήσεις. */
     public static void main(String[] args) {
 
         SimulationEngine engine = new SimulationEngine();

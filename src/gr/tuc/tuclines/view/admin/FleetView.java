@@ -45,6 +45,7 @@ public class FleetView extends JPanel {
     JTextField newCode, departureTime, from, to;
     JButton saveCapacity, saveFare, createSailings;
 
+    /** Δημιουργεί την οθόνη διαχείρισης στόλου, ναύλων και δημιουργίας δρομολογίων. */
     public FleetView() {
         setLayout(new BorderLayout(8, 8));
         setBorder(new EmptyBorder(10, 10, 10, 10));
@@ -110,10 +111,12 @@ public class FleetView extends JPanel {
         add(center, BorderLayout.CENTER);
     }
 
+    /** Δημιουργεί αριθμητικό πεδίο ({@link JSpinner}) για τιμές χωρητικότητας. */
     private static JSpinner spinner() {
         return new JSpinner(new SpinnerNumberModel(0, 0, 5000, 1));
     }
 
+    /** Κατασκευάζει ενότητα φόρμας με περίγραμμα τίτλου και κουμπί ενέργειας στο κάτω μέρος. */
     private static JPanel section(String title, String[] labels, JComponent[] fields, JButton button) {
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         buttons.add(button);
@@ -133,6 +136,7 @@ public class FleetView extends JPanel {
         showPrice();
     }
 
+    /** Ενημερώνει το {@link JComboBox} διατηρώντας την προηγούμενη επιλογή αν υπάρχει. */
     private static <T> void fill(JComboBox<T> combo, T[] items) {
         Object selected = combo.getSelectedItem();
         combo.setModel(new DefaultComboBoxModel<>(items));
@@ -166,6 +170,7 @@ public class FleetView extends JPanel {
         }
     }
 
+    // Getters επιλεγμένων στοιχείων και πεδίων φόρμας
     public Ship getSelectedShip() {
         return (Ship) ships.getSelectedItem();
     }
@@ -226,6 +231,7 @@ public class FleetView extends JPanel {
         return to.getText();
     }
 
+    /** Συνδέει παρατηρητή στα κουμπιά αποθήκευσης χωρητικότητας, ναύλου και δημιουργίας δρομολογίων. */
     public void addButtonObserver(ActionListener listener) {
         saveCapacity.addActionListener(listener);
         saveFare.addActionListener(listener);

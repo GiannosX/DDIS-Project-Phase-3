@@ -40,9 +40,11 @@ final class UserMessages {
         {"Transition .* not allowed from (\\S+) .*", "Η ενέργεια δεν επιτρέπεται στην κατάσταση $1."},
     };
 
+    /** Βοηθητική κλάση — δεν αρχικοποιείται. */
     private UserMessages() {
     }
 
+    /** Μεταφράζει το μήνυμα μιας εξαίρεσης στα ελληνικά, αν υπάρχει αντιστοιχία στον πίνακα {@link #GREEK}. */
     static String of(Throwable error) {
         String message = error.getMessage();
         if (message == null) {

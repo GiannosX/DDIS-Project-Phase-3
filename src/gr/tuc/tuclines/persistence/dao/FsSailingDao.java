@@ -9,15 +9,17 @@ import gr.tuc.tuclines.model.schedule.SailingStatus;
 import gr.tuc.tuclines.model.schedule.SailingTemplate;
 
 /**
- * [Lab 7 — DAO] File implementation, like {@code FsRecipeDao}: a sailing and its state. Its
- * bookings are in their own files: the {@link FsBookingDao} connects them to it.
+ * [Lab 7 — DAO] Υλοποίηση αρχείων, όπως η {@code FsRecipeDao}: ένα δρομολόγιο (Sailing) και η κατάστασή του.
+ * Οι κρατήσεις του βρίσκονται στα δικά τους αρχεία: η {@link FsBookingDao} τις συνδέει με αυτό.
  */
 public class FsSailingDao extends FsDao<Sailing> implements SailingDAO {
 
+    // Εξαρτώμενα DAO για την επίλυση διαδρομής, πλοίου και προτύπου δρομολογίου
     private final RouteDAO routeDAO;
     private final ShipDAO shipDAO;
     private final SailingTemplateDAO templateDAO;
 
+    /** Δημιουργεί το DAO δρομολογίων με τις απαραίτητες εξαρτήσεις DAO. */
     public FsSailingDao(FsFolder<Sailing> folder, RouteDAO routeDAO, ShipDAO shipDAO,
                         SailingTemplateDAO templateDAO) {
         super(folder);

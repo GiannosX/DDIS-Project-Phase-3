@@ -18,8 +18,12 @@ import gr.tuc.tuclines.model.schedule.SailingStatus;
 import gr.tuc.tuclines.model.weather.WeatherReport;
 import gr.tuc.tuclines.persistence.dao.DAOFactory;
 
+/**
+ * Τελική κλάση δοκιμών για τον έλεγχο της σειράς εκτέλεσης βημάτων και της διαχείρισης σφαλμάτων του {@link SimulationEngine}.
+ */
 public class SimulationFinalTest {
 
+    /** Εκτελεί ελέγχους σειράς εκτέλεσης hooks, ειδοποιήσεων, επιστροφών, observer και αποτυχίας καιρού. */
     public static void main(String[] args) {
 
         List<String> order = new ArrayList<>();

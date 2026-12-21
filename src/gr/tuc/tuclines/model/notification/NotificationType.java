@@ -1,5 +1,6 @@
 package gr.tuc.tuclines.model.notification;
 
+/** Τύποι ειδοποιήσεων που αποστέλλονται σε πελάτες ή πρακτορεία. */
 public enum NotificationType {
     E_TICKET,            // FR-BK-09
     CHECK_IN_REMINDER,   // FR-OPS-08

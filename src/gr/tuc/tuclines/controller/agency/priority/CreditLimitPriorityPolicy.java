@@ -17,14 +17,17 @@ public class CreditLimitPriorityPolicy implements PriorityPolicy {
 
     private final AgencyDAO agencyDAO;
 
+    /** Προεπιλεγμένος constructor με {@link AgencyDAO} από το {@link DAOFactory}. */
     public CreditLimitPriorityPolicy() {
         this(DAOFactory.getDAOFactory().getAgencyDAO());
     }
 
+    /** Δημιουργεί πολιτική προτεραιότητας με ρητό {@link AgencyDAO}. */
     public CreditLimitPriorityPolicy(AgencyDAO agencyDAO) {
         this.agencyDAO = agencyDAO;
     }
 
+    /** Ταξινομεί τα αιτήματα κατά φθίνον πιστωτικό όριο πρακτορείου και δευτερευόντως FIFO. */
     @Override
     public List<AgencyRequest> order(List<AgencyRequest> requests) {
         List<AgencyRequest> ordered = new ArrayList<>(requests);

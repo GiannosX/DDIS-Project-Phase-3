@@ -9,7 +9,7 @@ import gr.tuc.tuclines.model.weather.WeatherReport;
 
 /**
  * Κοινή διεπαφή υπηρεσιών καιρού.
- * Adapter Design Pattern .
+ * Adapter Design Pattern.
  *
  * Επιτρέπει την αλλαγή παρόχου καιρού χωρίς
  * αλλαγές στους controllers (NFR-11).

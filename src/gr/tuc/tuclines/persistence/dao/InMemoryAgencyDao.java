@@ -7,17 +7,21 @@ import java.util.Map;
 import gr.tuc.tuclines.model.agency.Agency;
 
 /**
- * [Lab 7 — DAO] In-memory implementation: counterpart of {@code lab.af.dao.dao.FsRecipeDao}.
- * Receives its DataSource (the {@code Map}) from {@link InMemoryDAOFactory}, just as
- * {@code FsRecipeDao} receives the {@code recipes} folder from {@code FsDAOFactory}.
+ * [Lab 7 — DAO] Υλοποίηση στη μνήμη (in-memory): αντίστοιχο της {@code lab.af.dao.dao.FsRecipeDao}.
+ * Λαμβάνει το DataSource της (το {@code Map}) από το {@link InMemoryDAOFactory}, όπως η
+ * {@code FsRecipeDao} λαμβάνει τον φάκελο {@code recipes} από το {@code FsDAOFactory}.
  */
 public class InMemoryAgencyDao implements AgencyDAO {
 
+    /** In-memory αποθήκη πρακτορείων με κλειδί τον κωδικό πρακτορείου. */
     private Map<String, Agency> agencyStore;
 
+    /** Δημιουργεί το DAO πρακτορείων πάνω στο καθορισμένο {@code Map}. */
     public InMemoryAgencyDao(Map<String, Agency> agencyStore) {
         this.agencyStore = agencyStore;
     }
+
+    // Μέθοδοι CRUD του interface AgencyDAO
 
     @Override
     public List<Agency> loadAgencies() {

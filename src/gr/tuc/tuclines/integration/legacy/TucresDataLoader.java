@@ -21,24 +21,28 @@ import gr.tuc.tuclines.model.users.Customer;
 import gr.tuc.tuclines.persistence.dao.DAOFactory;
 
 /**
- * [Out of scope] Loads the legacy .DAT files into the DAOs (NFR-10, ReadMe §2).
- * A bad row is written to the log as "FILE line N: reason" and skipped, never a crash.
- * At the end, getSummary() gives loaded / rejected per file.
+ * [Εκτός πεδίου (out of scope)] Φορτώνει τα legacy αρχεία .DAT στα DAO (NFR-10, ReadMe §2).
+ * Κάθε εσφαλμένη γραμμή καταγράφεται στο log ως "FILE line N: reason" και παραλείπεται, χωρίς διακοπή (crash).
+ * Στο τέλος, η getSummary() δίνει loaded / rejected ανά αρχείο.
  * <p>
+<<<<<<< HEAD
  * Usage: {@code new TucresDataLoader().run(gateway);}
+=======
+ * Χρήση: {@code new LegacyImporter().run(gateway);}
+>>>>>>> 2631b01b1771004dab1b360c729768d27dc3b75c
  */
 public class TucresDataLoader {
 
-    // [ReadMe §2] dependency order: each file uses codes of the files before it
+    // [ReadMe §2] σειρά εξάρτησης: κάθε αρχείο χρησιμοποιεί κωδικούς από τα προηγούμενα αρχεία
     private static final String[] FILES = {"LIMENES.DAT", "PLOIA.DAT", "THESEIS.DAT", "GRAMMES.DAT",
             "EPOXES.DAT", "TIMES.DAT", "PROGRAMMA.DAT", "PRAKTOREIA.DAT", "PELATES.DAT"};
 
     private final DAOFactory dao = DAOFactory.getDAOFactory();
     private final List<String> log = new ArrayList<>();
     private final List<String> summary = new ArrayList<>();
-    private final Map<String, Season> seasons = new HashMap<>();   // from EPOXES.DAT
+    private final Map<String, Season> seasons = new HashMap<>();   // από το EPOXES.DAT
 
-    /** Downloads the files from the mock server and imports them. */
+    /** Κατεβάζει τα αρχεία από τον mock server και τα εισάγει. */
     public void run(NetDataManager gateway) {
         Map<String, String> texts = new HashMap<>();
         for (String name : FILES) {
@@ -51,7 +55,7 @@ public class TucresDataLoader {
         run(texts);
     }
 
-    /** Imports the given file texts (file name → text). Missing files are skipped. */
+    /** Εισάγει τα δοσμένα κείμενα αρχείων (όνομα αρχείου → κείμενο). Αρχεία που λείπουν παραλείπονται. */
     public void run(Map<String, String> texts) {
         for (String name : FILES) {
             if (!texts.containsKey(name)) {
@@ -66,7 +70,7 @@ public class TucresDataLoader {
                     importRow(name, row);
                     loaded++;
                 } catch (RuntimeException e) {
-                    // never crash: log (file, line, reason) and go on
+                    // ποτέ crash: καταγραφή στο log (file, line, reason) και συνέχεια
                     log.add(name + " line " + row.get("#LINE") + ": " + e.getMessage());
                     rejected++;
                 }
@@ -75,6 +79,7 @@ public class TucresDataLoader {
         }
     }
 
+    /** Δρομολογεί την εισαγωγή μιας γραμμής στη μέθοδο του αντίστοιχου αρχείου. */
     private void importRow(String file, Map<String, String> r) {
         switch (file) {
             case "LIMENES.DAT":    importPort(r); break;
@@ -96,7 +101,7 @@ public class TucresDataLoader {
 
     // KOD;ONOMA;TYPOS;KATASTROMA;THESEIS;KAMP4;KAMP2;IX;MOTO;FORTIGA;SE_YPIRESIA
     private void importShip(Map<String, String> r) {
-        // [BR-05] only Aradaina (ARA) is cancelled from 7 Bf; 0 = no limit
+        // [BR-05] μόνο το Αραδαίνα (ARA) ακυρώνεται από 7 Bf· 0 = χωρίς όριο
         int beaufortLimit = r.get("KOD").equals("ARA") ? 7 : 0;
         dao.getShipDAO().storeShip(new Ship(r.get("KOD"), r.get("ONOMA"),
                 Integer.parseInt(r.get("KATASTROMA")), Integer.parseInt(r.get("THESEIS")),
@@ -111,7 +116,7 @@ public class TucresDataLoader {
             ship.addCabin(r.get("ARITHMOS"), Integer.parseInt(r.get("KLINES")));
             dao.getShipDAO().storeShip(ship);
         }
-        // seat rows: seats are counted in PLOIA.DAT (THESEIS), the model has no seat objects
+        // γραμμές θέσεων: οι θέσεις μετρώνται στο PLOIA.DAT (THESEIS), το μοντέλο δεν έχει αντικείμενα θέσεων
     }
 
     // KOD;LIMANI_A;LIMANI_B;DIARKEIA_LEPTA;SYNITHES_PLOIO
@@ -119,13 +124,13 @@ public class TucresDataLoader {
         Port a = findPort(r.get("LIMANI_A"));
         Port b = findPort(r.get("LIMANI_B"));
         int minutes = Integer.parseInt(r.get("DIARKEIA_LEPTA"));
-        // PROGRAMMA uses both directions (AB and BA), so one Route per direction: CHQ-PIR and PIR-CHQ
+        // το PROGRAMMA χρησιμοποιεί και τις δύο κατευθύνσεις (AB και BA), άρα ένα Route ανά κατεύθυνση: CHQ-PIR και PIR-CHQ
         dao.getRouteDAO().storeRoute(new Route(a, b, minutes));
         dao.getRouteDAO().storeRoute(new Route(b, a, minutes));
     }
 
-    // EPOXI;APO_HHMM;EOS_HHMM  (the dates match BR-07, which Season.of already uses)
-    // The Greek strings in this class are data: they must match the .DAT files exactly.
+    // EPOXI;APO_HHMM;EOS_HHMM  (οι ημερομηνίες συμφωνούν με το BR-07, που ήδη χρησιμοποιεί η Season.of)
+    // Τα ελληνικά strings σε αυτή την κλάση είναι δεδομένα: πρέπει να ταιριάζουν επακριβώς με τα αρχεία .DAT.
     private void importSeason(Map<String, String> r) {
         switch (r.get("EPOXI")) {
             case "ΥΨΗΛΗ":  seasons.put("ΥΨΗΛΗ", Season.HIGH); break;
@@ -137,7 +142,7 @@ public class TucresDataLoader {
     // GRAMMI;EPOXI;KATIGORIA;TIMI_EUR
     private void importFare(Map<String, String> r) {
         if (r.get("KATIGORIA").equals("ΤΕΛΟΣ_ΥΠΗΡΕΣΙΑΣ")) {
-            // [FR-BK-03] the fee is 1,50 € in the new system, not the legacy value
+            // [FR-BK-03] το τέλος είναι 1,50 € στο νέο σύστημα, όχι η legacy τιμή
             log.add("TIMES.DAT line " + r.get("#LINE") + ": legacy fee " + r.get("TIMI_EUR")
                     + " ignored, the fee stays " + BusinessRules.TICKET_FEE + " (FR-BK-03)");
             return;
@@ -163,7 +168,7 @@ public class TucresDataLoader {
                 TucresParser.date(r.get("APO")), TucresParser.date(r.get("EOS")));
         dao.getSailingTemplateDAO().storeSailingTemplate(template);
 
-        // the sailings of the template, with sailingId <code>-<YYYYMMDD> (ReadMe §3.1)
+        // τα δρομολόγια (sailings) του προτύπου, με sailingId <code>-<YYYYMMDD> (ReadMe §3.1)
         for (Sailing sailing : template.generateSailings(template.getValidFrom(), template.getValidTo())) {
             dao.getSailingDAO().storeSailing(sailing);
         }
@@ -174,7 +179,7 @@ public class TucresDataLoader {
         double commission = TucresParser.decimal(r.get("PROMITHEIA_POSOSTO")) / 100;   // 8,00 → 0.08
         double limit = TucresParser.decimal(r.get("ORIO_PISTOSIS"));
         if (limit < BusinessRules.MIN_AGENCY_CREDIT_LIMIT) {
-            // [BR-06] the limit is 5.000–20.000 €; keep the agency (NFR-10) and raise the limit
+            // [BR-06] το όριο είναι 5.000–20.000 €· διατήρηση του πρακτορείου (NFR-10) και αύξηση του ορίου
             log.add("PRAKTOREIA.DAT line " + r.get("#LINE") + ": credit limit " + limit
                     + " raised to " + BusinessRules.MIN_AGENCY_CREDIT_LIMIT + " (BR-06)");
             limit = BusinessRules.MIN_AGENCY_CREDIT_LIMIT;
@@ -187,13 +192,13 @@ public class TucresDataLoader {
         if (dao.getCustomerDAO().loadCustomer(r.get("EMAIL")) != null) {
             throw new IllegalArgumentException("email already used: " + r.get("EMAIL"));
         }
-        // legacy customers have no password: a random one that nobody knows
+        // οι legacy πελάτες δεν έχουν κωδικό πρόσβασης: τυχαίος κωδικός που δεν γνωρίζει κανείς
         String password = UUID.randomUUID().toString();
         dao.getCustomerDAO().storeCustomer(new Customer(r.get("ONOMA") + " " + r.get("EPONYMO"),
                 r.get("EMAIL"), password, r.get("KINITO"), NotificationChannel.EMAIL));
     }
 
-    // ---------------- helpers ----------------
+    // ---------------- βοηθητικές μέθοδοι ----------------
 
     private Port findPort(String code) {
         Port port = dao.getPortDAO().loadPort(code);
@@ -213,11 +218,13 @@ public class TucresDataLoader {
         return route;
     }
 
-    /** "CHQ-PIR" → "PIR-CHQ" */
+    /** Αντιστρέφει τον κωδικό γραμμής: "CHQ-PIR" → "PIR-CHQ". */
     private static String reverse(String routeCode) {
         String[] ports = routeCode.split("-");
         return ports[1] + "-" + ports[0];
     }
+
+    // ---- Getters ----
 
     public List<String> getLog() { return log; }
     public List<String> getSummary() { return summary; }

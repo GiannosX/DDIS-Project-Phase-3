@@ -3,14 +3,14 @@ package gr.tuc.tuclines.controller.agency.checks;
 import gr.tuc.tuclines.model.agency.AgencyRequest;
 
 /**
- * [Lab 8 — Chain of Responsibility] Handler, like {@code checks.TransferCheck}: a link of the chain
- * of checks of an agency request. The common code of the links is in {@link BaseCheck}.
+ * [Lab 8 — Chain of Responsibility] Handler, αντίστοιχο του {@code checks.TransferCheck}: κρίκος της αλυσίδας
+ * ελέγχων ενός αιτήματος πρακτορείου. Ο κοινός κώδικας των κρίκων βρίσκεται στην {@link BaseCheck}.
  */
 public interface RequestCheck {
 
-    /** Sets the next link of the chain (Lab 8, Step 3 and 5a). */
+    /** Ορίζει τον επόμενο κρίκο της αλυσίδας (Lab 8, Βήμα 3 και 5α). */
     void setNext(RequestCheck next);
 
-    /** Runs the check and passes the request to the next link; throws if a check fails. */
+    /** Εκτελεί τον έλεγχο και προωθεί το αίτημα στον επόμενο κρίκο· πετά exception αν αποτύχει. */
     void handle(AgencyRequest request) throws IllegalStateException;
 }

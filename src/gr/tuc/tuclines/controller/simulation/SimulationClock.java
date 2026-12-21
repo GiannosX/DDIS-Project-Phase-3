@@ -20,18 +20,22 @@ public final class SimulationClock {
     private SimulationClock() {
     }
 
+    /** Επιστρέφει το μοναδικό στιγμιότυπο (Singleton) του ρολογιού προσομοίωσης. */
     public static SimulationClock getInstance() {
         return INSTANCE;
     }
 
+    /** Επιστρέφει την τρέχουσα προσομοιωμένη ώρα. */
     public synchronized LocalDateTime now() {
         return now;
     }
 
+    /** Ορίζει την τρέχουσα προσομοιωμένη ώρα. */
     public synchronized void set(LocalDateTime time) {
         this.now = Objects.requireNonNull(time);
     }
 
+    /** Προωθεί το ρολόι κατά το χρονικό διάστημα {@code step} και επιστρέφει τη νέα ώρα. */
     public synchronized LocalDateTime advance(Duration step) {
         now = now.plus(step);
         return now;

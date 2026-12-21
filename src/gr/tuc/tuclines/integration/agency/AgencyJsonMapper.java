@@ -22,7 +22,7 @@ import gr.tuc.tuclines.model.booking.SeatCategory;
 import gr.tuc.tuclines.model.booking.VehicleType;
 
 /**
- * Μετατροπή JSON ⇄ AgencyRequest / AgencyResult / SalesEvent (guide §3.2–§3.4).
+ * Μετατροπή JSON ⇄ AgencyRequest / AgencyResult / SalesEvent (οδηγός §3.2–§3.4).
  * Περιλαμβάνει ελαφρύ pure-Java JSON parser/writer ώστε μόνο το NetDataManager
  * να εισάγει το πακέτο {@code gr.tuc.plh302.mock}.
  */
@@ -33,7 +33,7 @@ public class AgencyJsonMapper {
     /**
      * Αναλύει το σώμα του {@code GET /agency-service/requests}.
      * Πετά {@link IllegalArgumentException} αν το JSON είναι κομμένο/άκυρο ή λείπει το {@code requests},
-     * ώστε το διάστημα (from, to] να ΜΗΝ προχωρήσει (guide §5.2, §7).
+     * ώστε το διάστημα (from, to] να ΜΗΝ προχωρήσει (οδηγός §5.2, §7).
      */
     public List<AgencyRequest> parseRequests(String json) {
         Map<String, Object> root = parseObject(json);
@@ -58,10 +58,11 @@ public class AgencyJsonMapper {
         return result;
     }
 
+    /** Αναλύει ένα μεμονωμένο αίτημα πρακτορείου από JSON map. */
     private AgencyRequest parseSingleRequest(Map<String, Object> map) {
         String requestId = asString(map.get("requestId"));
         if (requestId == null || requestId.isBlank()) {
-            // Guide §3.3: requests without requestId are logged only, never submitted
+            // Οδηγός §3.3: αιτήματα χωρίς requestId καταγράφονται μόνο στο log και δεν υποβάλλονται
             System.err.println("[AgencyJsonMapper] Ignoring malformed request without requestId: " + map);
             return null;
         }
@@ -113,6 +114,7 @@ public class AgencyJsonMapper {
         return req;
     }
 
+    /** Αναλύει τα πεδία αιτήματος κράτησης (RESERVE). */
     @SuppressWarnings("unchecked")
     private void parseReserveFields(Map<String, Object> map, AgencyRequest req) {
         Object sailingObj = map.get("sailing");
@@ -176,6 +178,7 @@ public class AgencyJsonMapper {
         }
     }
 
+    /** Αναλύει τα πεδία αιτήματος έκδοσης εισιτηρίου (ISSUE). */
     @SuppressWarnings("unchecked")
     private void parseIssueFields(Map<String, Object> map, AgencyRequest req) {
         Object paxObj = map.get("passengers");
@@ -236,11 +239,13 @@ public class AgencyJsonMapper {
         }
     }
 
+    /** Αναλύει τα πεδία αιτήματος ακύρωσης (CANCEL). */
     private void parseCancelFields(Map<String, Object> map, AgencyRequest req) {
         req.setPassengerIndexes(asIntList(map.get("passengerIndexes")));
         req.setVehicleIndexes(asIntList(map.get("vehicleIndexes")));
     }
 
+    /** Αναλύει τα πεδία αιτήματος διακανονισμού (SETTLEMENT). */
     private void parseSettlementFields(Map<String, Object> map, AgencyRequest req) {
         req.setAmount(asDouble(map.get("amount")));
         req.setCurrency(asString(map.get("currency")));
@@ -251,7 +256,7 @@ public class AgencyJsonMapper {
         }
     }
 
-    /** Μετατρέπει αποτελέσματα σε JSON για {@code POST /agency-service/results} (guide §3.3). */
+    /** Μετατρέπει αποτελέσματα σε JSON για {@code POST /agency-service/results} (οδηγός §3.3). */
     public String toResultsJson(List<AgencyResult> results) {
         List<Map<String, Object>> list = new ArrayList<>();
         for (AgencyResult r : results) {
@@ -270,6 +275,7 @@ public class AgencyJsonMapper {
         return writeJson(root);
     }
 
+<<<<<<< HEAD
     /** Ένα αποτέλεσμα όπως το περιμένει ο server (guide §3.3), ή null χωρίς requestId. */
     public Map<String, Object> toResultMap(AgencyResult r) {
         if (r.getRequestId() == null || r.getRequestId().isBlank()) {
@@ -307,6 +313,9 @@ public class AgencyJsonMapper {
     }
 
     /** Δημιουργεί το map ενός event για {@code POST /agency-service/sales-events} (guide §3.4). */
+=======
+    /** Δημιουργεί το map ενός event για {@code POST /agency-service/sales-events} (οδηγός §3.4). */
+>>>>>>> 2631b01b1771004dab1b360c729768d27dc3b75c
     public Map<String, Object> buildSalesEvent(Booking booking, String eventId, LocalDateTime occurredAt) {
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("eventId", eventId);
@@ -338,7 +347,7 @@ public class AgencyJsonMapper {
         return event;
     }
 
-    /** Μετατρέπει λίστα sales events σε JSON για {@code POST /agency-service/sales-events} (guide §3.4). */
+    /** Μετατρέπει λίστα sales events σε JSON για {@code POST /agency-service/sales-events} (οδηγός §3.4). */
     public String toSalesEventsJson(List<Map<String, Object>> events) {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("events", events);
@@ -421,9 +430,10 @@ public class AgencyJsonMapper {
     }
 
     // ------------------------------------------------------------------
-    // Minimal strict JSON parser & writer (zero external dependencies)
+    // Ελαφρύς αυστηρός JSON parser & writer (χωρίς εξωτερικές εξαρτήσεις)
     // ------------------------------------------------------------------
 
+    /** Αναλύει JSON κείμενο και επιβεβαιώνει ότι η ρίζα είναι JSON object. */
     @SuppressWarnings("unchecked")
     static Map<String, Object> parseObject(String text) {
         Object v = parseJson(text);
@@ -586,6 +596,7 @@ public class AgencyJsonMapper {
         }
     }
 
+    /** Σειριοποιεί αντικείμενο Java (Map, Collection, String, Number, Boolean) σε JSON. */
     static String writeJson(Object v) {
         StringBuilder sb = new StringBuilder();
         writeValue(sb, v);

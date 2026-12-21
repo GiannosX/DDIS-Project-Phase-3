@@ -23,22 +23,22 @@ import gr.tuc.tuclines.model.schedule.Sailing;
 import gr.tuc.tuclines.persistence.dao.DAOFactory;
 
 /**
- * «control» Daily CSV reports in data/out/ (FR-REP-01..05).
+ * «control» Ημερήσιες αναφορές CSV στον φάκελο data/out/ (FR-REP-01..05).
  * <p>
- * [Lab 6 — DailyReport] Like {@code lab.tuclines.reports.DailyReport}: static methods, and the
- * report finds its data source by itself (here DAOFactory.getDAOFactory(), there
- * BookingOffice.getInstance()); nobody passes the data in.
- * The simulation calls {@link #writeDailyReports(LocalDate)} once at the end of every day.
+ * [Lab 6 — DailyReport] Όπως το {@code lab.tuclines.reports.DailyReport}: static μέθοδοι, όπου
+ * η αναφορά βρίσκει μόνη της την πηγή δεδομένων (εδώ DAOFactory.getDAOFactory(), εκεί
+ * BookingOffice.getInstance())· κανείς δεν περνάει τα δεδομένα ως όρισμα.
+ * Η προσομοίωση καλεί τη {@link #writeDailyReports(LocalDate)} μία φορά στο τέλος κάθε ημέρας.
  * <p>
- * The money comes from the FinancialTransaction records (the payment ledger), reached
- * through the bookings and the agencies.
+ * Τα χρηματικά ποσά προέρχονται από τις εγγραφές FinancialTransaction (το καθολικό πληρωμών),
+ * στις οποίες γίνεται πρόσβαση μέσω των κρατήσεων και των πρακτορείων.
  */
 public class ReportGenerator {
 
-    // like recipsFolder in the Lab 7 FsDAOFactory: the folder of the files
+    // Όπως το recipsFolder στο FsDAOFactory του Lab 7: ο φάκελος εξόδου των αρχείων
     private static final String OUT_FOLDER = "data/out";
 
-    /** Writes the 5 reports of {@code day}. Returns false if any file could not be written. */
+    /** Γράφει τις 5 αναφορές της ημέρας {@code day}. Επιστρέφει false αν κάποιο αρχείο δεν μπόρεσε να γραφτεί. */
     public static boolean writeDailyReports(LocalDate day) {
         boolean ok = true;
         ok = writeSales(day) && ok;
@@ -50,12 +50,12 @@ public class ReportGenerator {
     }
 
     // ------------------------------------------------------------------
-    // FR-REP-01: sales per sailing and channel
+    // FR-REP-01: πωλήσεις ανά δρομολόγιο και κανάλι
     // ------------------------------------------------------------------
 
-    /** sales_DATE.csv: one line per sailing and channel, from the PAYMENT and AGENCY_CHARGE of the day. */
+    /** sales_DATE.csv: μία γραμμή ανά δρομολόγιο και κανάλι, από τις συναλλαγές PAYMENT και AGENCY_CHARGE της ημέρας. */
     public static boolean writeSales(LocalDate day) {
-        // like the revenue map of DailyReport: key -> sum
+        // Όπως ο πίνακας εσόδων (revenue map) του DailyReport: κλειδί -> άθροισμα
         Map<String, Integer> counts = new LinkedHashMap<String, Integer>();
         Map<String, Double> amounts = new LinkedHashMap<String, Double>();
         for (FinancialTransaction t : transactionsOf(day)) {
@@ -78,10 +78,10 @@ public class ReportGenerator {
     }
 
     // ------------------------------------------------------------------
-    // FR-REP-02: refunds
+    // FR-REP-02: επιστροφές χρημάτων
     // ------------------------------------------------------------------
 
-    /** refunds_DATE.csv: every REFUND of the day. */
+    /** refunds_DATE.csv: κάθε συναλλαγή REFUND της ημέρας. */
     public static boolean writeRefunds(LocalDate day) {
         List<String> lines = new ArrayList<String>();
         lines.add("timestamp,bookingCode,sailingId,channel,amount,reason,providerReference");
@@ -101,12 +101,12 @@ public class ReportGenerator {
     }
 
     // ------------------------------------------------------------------
-    // FR-REP-03: occupancy per sailing
+    // FR-REP-03: πληρότητα ανά δρομολόγιο
     // ------------------------------------------------------------------
 
     /**
-     * occupancy_DATE.csv: for every sailing that departs on {@code day}, one line per category
-     * (booked units / capacity). Categories the ship does not have and nobody booked are skipped.
+     * occupancy_DATE.csv: για κάθε δρομολόγιο που αναχωρεί την ημέρα {@code day}, μία γραμμή ανά κατηγορία
+     * (κρατημένες μονάδες / χωρητικότητα). Κατηγορίες που δεν διαθέτει το πλοίο και δεν κρατήθηκαν παραλείπονται.
      */
     public static boolean writeOccupancy(LocalDate day) {
         List<String> lines = new ArrayList<String>();
@@ -126,6 +126,7 @@ public class ReportGenerator {
         return write("occupancy_" + day + ".csv", lines);
     }
 
+    /** Προσθέτει γραμμή πληρότητας για μια κατηγορία, εφόσον υπάρχει χωρητικότητα ή κράτηση. */
     private static void addOccupancy(List<String> lines, String start, int booked, int capacity) {
         if (booked == 0 && capacity == 0) {
             return;
@@ -135,10 +136,10 @@ public class ReportGenerator {
     }
 
     // ------------------------------------------------------------------
-    // FR-REP-04: agencies
+    // FR-REP-04: πρακτορεία
     // ------------------------------------------------------------------
 
-    /** agencies_DATE.csv: balance, credit limit and commissions of every agency at the end of the day. */
+    /** agencies_DATE.csv: υπόλοιπο, πιστωτικό όριο και προμήθειες κάθε πρακτορείου στο τέλος της ημέρας. */
     public static boolean writeAgencies(LocalDate day) {
         List<String> lines = new ArrayList<String>();
         lines.add("date,agencyCode,name,balance,creditLimit,availableCredit,commissionRate,commissionsOfDay");
@@ -158,10 +159,10 @@ public class ReportGenerator {
     }
 
     // ------------------------------------------------------------------
-    // FR-REP-05: payment ledger
+    // FR-REP-05: καθολικό πληρωμών
     // ------------------------------------------------------------------
 
-    /** ledger_DATE.csv: every financial transaction of the day, in time order. Reversals included. */
+    /** ledger_DATE.csv: κάθε οικονομική συναλλαγή της ημέρας, με χρονολογική σειρά. Περιλαμβάνονται και οι αντιλογισμοί (reversals). */
     public static boolean writeLedger(LocalDate day) {
         List<String> lines = new ArrayList<String>();
         lines.add("timestamp,type,amount,bookingCode,agencyCode,reason,providerReference");
@@ -176,12 +177,12 @@ public class ReportGenerator {
     }
 
     // ------------------------------------------------------------------
-    // helpers
+    // Βοηθητικές μέθοδοι
     // ------------------------------------------------------------------
 
     /**
-     * All transactions of {@code day}, in time order: those of the bookings, plus those of the
-     * agencies that have no booking (e.g. a settlement), so that no transaction is counted twice.
+     * Όλες οι συναλλαγές της ημέρας {@code day}, με χρονολογική σειρά: όσες ανήκουν σε κρατήσεις,
+     * συν όσες ανήκουν σε πρακτορεία χωρίς κράτηση (π.χ. εξόφληση), ώστε καμία συναλλαγή να μην μετρηθεί διπλά.
      */
     private static List<FinancialTransaction> transactionsOf(LocalDate day) {
         DAOFactory daoFactory = DAOFactory.getDAOFactory();
@@ -204,14 +205,14 @@ public class ReportGenerator {
         return result;
     }
 
-    /** Writes the lines to data/out/fileName, like storeRecipe() of the Lab 7 FsRecipeDao. */
+    /** Γράφει τις γραμμές στο data/out/fileName, όπως η storeRecipe() του FsRecipeDao στο Lab 7. */
     private static boolean write(String fileName, List<String> lines) {
         File folder = new File(OUT_FOLDER);
         folder.mkdirs();
         File file = new File(OUT_FOLDER + File.separator + fileName);
         BufferedWriter writer = null;
         try {
-            // UTF-8, so that Greek names stay correct on every computer
+            // UTF-8, ώστε τα ελληνικά ονόματα να παραμένουν σωστά σε κάθε υπολογιστή
             writer = new BufferedWriter(new FileWriter(file, StandardCharsets.UTF_8));
             for (String line : lines) {
                 writer.write(line);
@@ -232,12 +233,12 @@ public class ReportGenerator {
         return true;
     }
 
-    /** Amount with 2 decimals and a decimal point, e.g. 12.50. */
+    /** Ποσό με 2 δεκαδικά ψηφία και τελεία υποδιαστολής, π.χ. 12.50. */
     private static String money(double amount) {
         return String.format(Locale.US, "%.2f", amount);
     }
 
-    /** A text field: empty if null, in quotes if it has a comma or a quote. */
+    /** Πεδίο κειμένου: κενό αν είναι null, σε εισαγωγικά αν περιέχει κόμμα ή εισαγωγικό. */
     private static String text(String value) {
         if (value == null) {
             return "";

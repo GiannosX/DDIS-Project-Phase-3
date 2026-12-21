@@ -28,6 +28,7 @@ import javax.swing.plaf.FontUIResource;
 /** Κοινά βοηθητικά των οθονών: γραμματοσειρές (NFR-02), τίτλοι, φόρμες, μορφοποίηση. */
 public final class Ui {
 
+    // Μορφοποιητές ημερομηνίας και ώρας
     public static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     public static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     public static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
@@ -36,13 +37,16 @@ public final class Ui {
     public static final int NORMAL_FONT = 14;
     public static final int LARGE_FONT = 19;
 
+    // Κλάση βοηθητικών μεθόδων — δεν αρχικοποιείται.
     private Ui() {
     }
 
+    /** Μορφοποιεί χρηματικό ποσό σε ευρώ με δύο δεκαδικά ψηφία. */
     public static String money(double amount) {
         return String.format("%.2f €", amount);
     }
 
+    /** Μορφοποιεί {@link LocalDateTime} ή επιστρέφει {@code "-"} αν είναι {@code null}. */
     public static String format(LocalDateTime t) {
         return t == null ? "-" : t.format(DATE_TIME);
     }
@@ -83,6 +87,7 @@ public final class Ui {
         }
     }
 
+    /** Δημιουργεί κεντραρισμένη ετικέτα τίτλου με έντονη και μεγαλύτερη γραμματοσειρά. */
     public static JLabel title(String text) {
         JLabel l = new JLabel(text, SwingConstants.CENTER);
         l.setFont(l.getFont().deriveFont(Font.BOLD, l.getFont().getSize2D() + 6f));
@@ -91,12 +96,14 @@ public final class Ui {
         return l;
     }
 
+    /** Δημιουργεί {@link JButton} με καθορισμένο κείμενο και {@code actionCommand}. */
     public static JButton button(String text, String command) {
         JButton b = new JButton(text);
         b.setActionCommand(command);
         return b;
     }
 
+    /** Δημιουργεί σύνθετο περίγραμμα ενότητας με τίτλο και εσωτερικό περιθώριο. */
     public static Border section(String title) {
         return BorderFactory.createCompoundBorder(
                 BorderFactory.createTitledBorder(title),
@@ -155,6 +162,7 @@ public final class Ui {
         }
     }
 
+    /** Αναπροσαρμόζει αναδρομικά το μέγεθος γραμματοσειράς και το ύψος γραμμών πινάκων στα συστατικά. */
     private static void rescale(Component c, int previous, int size) {
         Font f = c.getFont();
         if (c instanceof JComponent && f != null && !(f instanceof javax.swing.plaf.UIResource)) {

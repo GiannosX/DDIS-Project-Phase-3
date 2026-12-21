@@ -10,6 +10,7 @@ import gr.tuc.tuclines.model.fleet.Cabin;
  */
 public class PassengerData {
 
+    /** Στοιχεία επιβάτη από τη φόρμα κράτησης. */
     public final String fullName;
     public final String idNumber;
     public final PassengerCategory category;
@@ -19,6 +20,7 @@ public class PassengerData {
     /** Μόνο για CABIN_2 / CABIN_4 (FR-BK-08), αλλιώς null. */
     public final Cabin cabin;
 
+    /** Δημιουργεί ένα DTO με τα στοιχεία επιβάτη πριν την οριστική δημιουργία κράτησης. */
     public PassengerData(String fullName, String idNumber, PassengerCategory category, SeatCategory seatCategory,
                          String discountDocNumber, boolean needsAssistance, Cabin cabin) {
         this.fullName = fullName;

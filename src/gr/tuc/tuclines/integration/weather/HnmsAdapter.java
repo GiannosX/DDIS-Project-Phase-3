@@ -41,11 +41,13 @@ public class HnmsAdapter implements WeatherService {
     private final NetDataManager gateway;
     private final Function<String, Port> ports;
 
+    /** Δημιουργεί adapter για HNMS χρησιμοποιώντας το προεπιλεγμένο DAO λιμανιών. */
     public HnmsAdapter(NetDataManager gateway) {
 
         this(gateway, WeatherBulletin::resolvePort);
     }
 
+    /** Δημιουργεί adapter για HNMS με προσαρμοσμένη συνάρτηση επίλυσης λιμανιών. */
     public HnmsAdapter(
             NetDataManager gateway,
             Function<String, Port> ports) {

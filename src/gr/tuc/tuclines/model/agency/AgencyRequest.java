@@ -8,15 +8,16 @@ import gr.tuc.tuclines.model.booking.SeatCategory;
 import gr.tuc.tuclines.model.booking.VehicleType;
 
 /**
- * One request of the Agency Service (RESERVE, ISSUE, CANCEL, SETTLEMENT), after parsing (guide §3.2).
- * Invalid/malformed requests that still have a requestId carry a non-null {@code parseError} so the
- * processor can submit a REJECTED result instead of crashing.
+ * Ένα αίτημα του Agency Service (RESERVE, ISSUE, CANCEL, SETTLEMENT), μετά το parsing (οδηγός §3.2).
+ * Μη έγκυρα/κακοσχηματισμένα αιτήματα που διαθέτουν requestId φέρουν μη-null {@code parseError},
+ * ώστε ο επεξεργαστής να υποβάλει αποτέλεσμα REJECTED αντί να καταρρεύσει.
  */
 public class AgencyRequest {
 
+    /** Τύπος αιτήματος του Agency Service. */
     public enum Type { RESERVE, ISSUE, CANCEL, SETTLEMENT }
 
-    /** One line in RESERVE.accommodations. */
+    /** Μία γραμμή στο πεδίο RESERVE.accommodations. */
     public static final class AccommodationItem {
         private final SeatCategory category;
         private final String rawCategory;
@@ -30,13 +31,14 @@ public class AgencyRequest {
             this.occupantsPerCabin = occupantsPerCabin;
         }
 
+        // Getters
         public SeatCategory getCategory() { return category; }
         public String getRawCategory() { return rawCategory; }
         public int getQuantity() { return quantity; }
         public Integer getOccupantsPerCabin() { return occupantsPerCabin; }
     }
 
-    /** One line in RESERVE.vehicles. */
+    /** Μία γραμμή στο πεδίο RESERVE.vehicles. */
     public static final class VehicleItem {
         private final VehicleType category;
         private final String rawCategory;
@@ -48,12 +50,13 @@ public class AgencyRequest {
             this.quantity = quantity;
         }
 
+        // Getters
         public VehicleType getCategory() { return category; }
         public String getRawCategory() { return rawCategory; }
         public int getQuantity() { return quantity; }
     }
 
-    /** One passenger in ISSUE.passengers. */
+    /** Ένας επιβάτης στο πεδίο ISSUE.passengers. */
     public static final class PassengerItem {
         private final int index;
         private final String firstName;
@@ -86,6 +89,7 @@ public class AgencyRequest {
             this.needsAssistance = needsAssistance;
         }
 
+        // Getters
         public int getIndex() { return index; }
         public String getFirstName() { return firstName; }
         public String getLastName() { return lastName; }
@@ -105,7 +109,7 @@ public class AgencyRequest {
         public boolean isNeedsAssistance() { return needsAssistance; }
     }
 
-    /** One vehicle in ISSUE.vehicles. */
+    /** Ένα όχημα στο πεδίο ISSUE.vehicles. */
     public static final class IssueVehicleItem {
         private final int index;
         private final VehicleType category;
@@ -122,6 +126,7 @@ public class AgencyRequest {
             this.driverIndex = driverIndex;
         }
 
+        // Getters
         public int getIndex() { return index; }
         public VehicleType getCategory() { return category; }
         public String getRawCategory() { return rawCategory; }
@@ -135,7 +140,7 @@ public class AgencyRequest {
     private final String agencyRef;
     private final LocalDateTime createdAt;
 
-    // RESERVE fields
+    // Πεδία για RESERVE
     private String sailingId;
     private String routeCode;
     private String fromPort;
@@ -146,25 +151,26 @@ public class AgencyRequest {
     private List<VehicleItem> vehicles = Collections.emptyList();
     private int infantsWithoutSeat;
 
-    // ISSUE fields
+    // Πεδία για ISSUE
     private List<PassengerItem> passengers = Collections.emptyList();
     private List<IssueVehicleItem> issueVehicles = Collections.emptyList();
     private String contactEmail;
     private String contactPhone;
 
-    // CANCEL fields
+    // Πεδία για CANCEL
     private List<Integer> passengerIndexes = Collections.emptyList();
     private List<Integer> vehicleIndexes = Collections.emptyList();
 
-    // SETTLEMENT fields
+    // Πεδία για SETTLEMENT
     private Double amount;
     private String currency;
     private String paymentReference;
     private LocalDateTime paidAt;
 
-    // Parse-level error (non-null -> reject without crashing)
+    // Σφάλμα επιπέδου parsing (αν είναι μη-null -> απόρριψη χωρίς κατάρρευση)
     private String parseError;
 
+    /** Constructor αιτήματος πρακτορείου με τα βασικά αναγνωριστικά πεδία. */
     public AgencyRequest(String requestId, Type type, String agencyCode, String agencyRef, LocalDateTime createdAt) {
         this.requestId = requestId;
         this.type = type;
@@ -173,12 +179,14 @@ public class AgencyRequest {
         this.createdAt = createdAt;
     }
 
+    /** Δημιουργεί ένα κακοσχηματισμένο αίτημα που διατηρεί το requestId και το μήνυμα σφάλματος parsing. */
     public static AgencyRequest malformed(String requestId, String agencyCode, LocalDateTime createdAt, String parseError) {
         AgencyRequest r = new AgencyRequest(requestId, null, agencyCode, null, createdAt);
         r.setParseError(parseError);
         return r;
     }
 
+    // Getters και setters του αιτήματος
     public String getRequestId() { return requestId; }
     public Type getType() { return type; }
     public String getAgencyCode() { return agencyCode; }

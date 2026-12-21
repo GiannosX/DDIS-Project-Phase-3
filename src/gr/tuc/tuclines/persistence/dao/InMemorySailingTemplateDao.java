@@ -7,17 +7,21 @@ import java.util.Map;
 import gr.tuc.tuclines.model.schedule.SailingTemplate;
 
 /**
- * [Lab 7 — DAO] In-memory implementation: counterpart of {@code lab.af.dao.dao.FsRecipeDao}.
- * Receives its DataSource (the {@code Map}) from {@link InMemoryDAOFactory}, just as
- * {@code FsRecipeDao} receives the {@code recipes} folder from {@code FsDAOFactory}.
+ * [Lab 7 — DAO] Υλοποίηση στη μνήμη (in-memory): αντίστοιχο της {@code lab.af.dao.dao.FsRecipeDao}.
+ * Λαμβάνει το DataSource της (το {@code Map}) από το {@link InMemoryDAOFactory}, όπως η
+ * {@code FsRecipeDao} λαμβάνει τον φάκελο {@code recipes} από το {@code FsDAOFactory}.
  */
 public class InMemorySailingTemplateDao implements SailingTemplateDAO {
 
+    /** In-memory αποθήκη προτύπων δρομολογίων με κλειδί τον κωδικό προτύπου. */
     private Map<String, SailingTemplate> sailingTemplateStore;
 
+    /** Δημιουργεί το DAO προτύπων δρομολογίων πάνω στο καθορισμένο {@code Map}. */
     public InMemorySailingTemplateDao(Map<String, SailingTemplate> sailingTemplateStore) {
         this.sailingTemplateStore = sailingTemplateStore;
     }
+
+    // Μέθοδοι CRUD του interface SailingTemplateDAO
 
     @Override
     public List<SailingTemplate> loadSailingTemplates() {

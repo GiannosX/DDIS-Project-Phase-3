@@ -51,9 +51,11 @@ import gr.tuc.tuclines.view.MainFrame;
  */
 public class App {
 
+    /** Διαδρομή αρχείου ρυθμίσεων και μορφοποιητής ημερομηνίας/ώρας. */
     private static final String CONFIG = "config/app.properties";
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
+    /** Σημείο εισόδου της εφαρμογής TUC Lines. */
     public static void main(String[] args) {
         Properties cfg = new Properties();
         try (FileInputStream in = new FileInputStream(CONFIG)) {
@@ -128,6 +130,7 @@ public class App {
         return answer != 1;
     }
 
+<<<<<<< HEAD
     /** Το σενάριο που διάλεξε ο χρήστης. anchor null: η ημέρα D+0 που προτείνει το σενάριο. */
     private static final class ScenarioChoice {
         private final String scenario;
@@ -226,6 +229,9 @@ public class App {
     }
 
     /** Role 1 (NFR-10): fill the DAOs once from the legacy files, before anything else uses them. */
+=======
+    /** Ρόλος 1 (NFR-10): αρχικοποίηση των DAO μία φορά από τα legacy αρχεία, πριν τα χρησιμοποιήσει οτιδήποτε άλλο. */
+>>>>>>> 2631b01b1771004dab1b360c729768d27dc3b75c
     private static void importLegacyFiles(NetDataManager gateway) {
         DAOFactory.getDAOFactory().clear();
         TucresDataLoader importer = new TucresDataLoader();

@@ -7,17 +7,21 @@ import java.util.Map;
 import gr.tuc.tuclines.model.fleet.Ship;
 
 /**
- * [Lab 7 — DAO] In-memory implementation: counterpart of {@code lab.af.dao.dao.FsRecipeDao}.
- * Receives its DataSource (the {@code Map}) from {@link InMemoryDAOFactory}, just as
- * {@code FsRecipeDao} receives the {@code recipes} folder from {@code FsDAOFactory}.
+ * [Lab 7 — DAO] Υλοποίηση στη μνήμη (in-memory): αντίστοιχο της {@code lab.af.dao.dao.FsRecipeDao}.
+ * Λαμβάνει το DataSource της (το {@code Map}) από το {@link InMemoryDAOFactory}, όπως η
+ * {@code FsRecipeDao} λαμβάνει τον φάκελο {@code recipes} από το {@code FsDAOFactory}.
  */
 public class InMemoryShipDao implements ShipDAO {
 
+    /** In-memory αποθήκη πλοίων με κλειδί τον κωδικό πλοίου. */
     private Map<String, Ship> shipStore;
 
+    /** Δημιουργεί το DAO πλοίων πάνω στο καθορισμένο {@code Map}. */
     public InMemoryShipDao(Map<String, Ship> shipStore) {
         this.shipStore = shipStore;
     }
+
+    // Μέθοδοι CRUD του interface ShipDAO
 
     @Override
     public List<Ship> loadShips() {

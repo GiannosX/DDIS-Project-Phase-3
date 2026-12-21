@@ -29,40 +29,41 @@ import gr.tuc.tuclines.persistence.dao.SailingTemplateDAO;
 import gr.tuc.tuclines.persistence.dao.ShipDAO;
 
 /**
- * «control» Schedule administration: bulk creation from a template (Prototype),
- * ship change, capacities, fares, time change and cancellation
+ * «control» Διαχείριση προγράμματος δρομολογίων: μαζική δημιουργία από template (Prototype),
+ * αλλαγή πλοίου, χωρητικότητες, ναύλοι, αλλαγή ώρας και ακύρωση
  * (FR-ADM-01, 02, 05, 06, 07, 08).
  * <p>
- * Every method returns false (or an empty list) and prints the reason when the
- * change is not allowed. The state changes of a sailing go only through the
- * methods of Sailing (state machine of the Phase II report).
+ * Κάθε μέθοδος επιστρέφει false (ή κενή list) και εκτυπώνει την αιτία όταν η αλλαγή δεν
+ * επιτρέπεται. Οι μεταβάσεις κατάστασης ενός δρομολογίου γίνονται μόνο μέσω των μεθόδων
+ * της Sailing (state machine της αναφοράς Φάσης II).
  * <p>
- * [Lab 10 — Command] Invoker, like {@code SwingCalculator}: the changes of ship, capacity,
- * fare and departure time are {@link AdminCommand}s. The controller executes them and keeps
- * them in its history, so the GUI can show them and undo them ({@link #undoLast()},
- * {@link #undoAfter(int)}). Like the initial "+ 0" of the lab, position 0 of the history is
- * always the {@link InitialState}. The cancellation is not a command: a cancelled sailing
- * cannot come back (state machine) and the refunds are final.
+ * [Lab 10 — Command] Invoker, όπως το {@code SwingCalculator}: οι αλλαγές πλοίου, χωρητικότητας,
+ * ναύλου και ώρας αναχώρησης είναι {@link AdminCommand}s. Ο controller τις εκτελεί και τις
+ * διατηρεί στο ιστορικό του, ώστε η GUI να μπορεί να τις εμφανίζει και να τις αναιρεί
+ * ({@link #undoLast()}, {@link #undoAfter(int)}). Όπως το αρχικό "+ 0" του εργαστηρίου, η θέση 0
+ * του ιστορικού είναι πάντα η {@link InitialState}. Η ακύρωση δεν είναι εντολή: ένα ακυρωμένο
+ * δρομολόγιο δεν μπορεί να επανέλθει (state machine) και οι επιστροφές χρημάτων είναι οριστικές.
  */
 public class ScheduleController {
 
-    /** The texts of the commands are in Greek, because the administrator sees them in the list. */
+    /** Μορφοποιητής ώρας για τα κείμενα των εντολών στα Ελληνικά, όπως τα βλέπει ο διαχειριστής στη λίστα. */
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd/MM HH:mm");
 
-    // [Lab 7 — DAO] like RecipeManager: the factory comes from getDAOFactory()
+    // [Lab 7 — DAO] όπως το RecipeManager: η factory προέρχεται από getDAOFactory()
     private DAOFactory daoFactory;
     private SailingDAO sailingDAO;
     private SailingTemplateDAO templateDAO;
     private ShipDAO shipDAO;
     private RouteDAO routeDAO;
 
-    // classes of role 5 and role 4, given by whoever creates this controller (App)
+    // Κλάσεις των ρόλων 5 και 4, που παρέχονται από όποιον δημιουργεί αυτόν τον controller (App)
     private NotificationService notificationService;
     private PaymentController paymentController;
 
-    // [Lab 10 — Command] like the JComboBox of SwingCalculator: the executed commands, oldest first
+    // [Lab 10 — Command] όπως το JComboBox του SwingCalculator: οι εκτελεσμένες εντολές, από την παλαιότερη
     private final List<AdminCommand> history = new ArrayList<AdminCommand>();
 
+    /** Αρχικοποιεί τον controller με τα απαραίτητα DAOs, τις υπηρεσίες και την αρχική κατάσταση ιστορικού. */
     public ScheduleController(NotificationService notificationService, PaymentController paymentController) {
         daoFactory = DAOFactory.getDAOFactory();
         sailingDAO = daoFactory.getSailingDAO();
@@ -75,15 +76,15 @@ public class ScheduleController {
     }
 
     // ------------------------------------------------------------------
-    // FR-ADM-01: bulk creation from a template
+    // FR-ADM-01: μαζική δημιουργία από template
     // ------------------------------------------------------------------
 
     /**
-     * [Lab 9 — Prototype] Client: copies the template {@code prototypeCode} with clone(),
-     * changes only what differs (code, departure time, period), stores the new template
-     * and creates all its sailings in [from, to].
+     * [Lab 9 — Prototype] Client: αντιγράφει το template {@code prototypeCode} με clone(),
+     * αλλάζει μόνο όσα διαφέρουν (κωδικός, ώρα αναχώρησης, περίοδος), αποθηκεύει το νέο template
+     * και δημιουργεί όλα τα δρομολόγιά του στο διάστημα [from, to].
      *
-     * @return the new sailings, or an empty list if nothing was created
+     * @return τα νέα δρομολόγια, ή κενή list αν δεν δημιουργήθηκε τίποτα
      */
     public List<Sailing> createSailings(String prototypeCode, String newCode, LocalTime departureTime,
                                        LocalDate from, LocalDate to) {
@@ -98,7 +99,7 @@ public class ScheduleController {
             return created;
         }
         try {
-            SailingTemplate copy = prototype.clone();   // like getPart(): copy, then change
+            SailingTemplate copy = prototype.clone();   // όπως getPart(): αντιγραφή και έπειτα τροποποίηση
             copy.setCode(newCode);
             copy.setDepartureTime(departureTime);
             copy.setValidity(from, to);
@@ -121,10 +122,10 @@ public class ScheduleController {
     }
 
     // ------------------------------------------------------------------
-    // FR-ADM-02: ship change
+    // FR-ADM-02: αλλαγή πλοίου
     // ------------------------------------------------------------------
 
-    /** Changes the ship of one sailing, only if its bookings fit in the new ship. */
+    /** Αλλάζει το πλοίο ενός δρομολογίου, μόνο αν οι κρατήσεις του χωρούν στο νέο πλοίο. */
     public boolean changeShip(String sailingId, String shipCode) {
         Sailing sailing = sailingDAO.loadSailing(sailingId);
         Ship ship = shipDAO.loadShip(shipCode);
@@ -140,13 +141,13 @@ public class ScheduleController {
     }
 
     // ------------------------------------------------------------------
-    // FR-ADM-05: capacities
+    // FR-ADM-05: χωρητικότητες
     // ------------------------------------------------------------------
 
     /**
-     * Sets the capacity of a ship per category. Cabins are added with {@link #addCabin}.
-     * The change is undone if the bookings of a sailing of the ship no longer fit
-     * (same check as FR-ADM-02).
+     * Ορίζει τη χωρητικότητα ενός πλοίου ανά κατηγορία. Οι καμπίνες προστίθενται με την {@link #addCabin}.
+     * Η αλλαγή αναιρείται αν οι κρατήσεις κάποιου δρομολογίου του πλοίου δεν χωρούν πλέον
+     * (ίδιος έλεγχος με το FR-ADM-02).
      */
     public boolean setShipCapacity(String shipCode, int deckSeats, int numberedSeats,
                                    int carSpaces, int motorcycleSpaces, int truckSpaces) {
@@ -163,7 +164,7 @@ public class ScheduleController {
         return true;
     }
 
-    /** Adds a cabin with 2 or 4 beds to a ship (FR-ADM-05). */
+    /** Προσθέτει καμπίνα με 2 ή 4 κλίνες σε ένα πλοίο (FR-ADM-05). */
     public boolean addCabin(String shipCode, String cabinNumber, int beds) {
         Ship ship = shipDAO.loadShip(shipCode);
         if (ship == null) {
@@ -182,10 +183,10 @@ public class ScheduleController {
     }
 
     // ------------------------------------------------------------------
-    // FR-ADM-06: fares
+    // FR-ADM-06: ναύλοι
     // ------------------------------------------------------------------
 
-    /** Sets (or replaces) the fare of a route for a category and season. */
+    /** Ορίζει (ή αντικαθιστά) τον ναύλο μιας διαδρομής για συγκεκριμένη κατηγορία και περίοδο. */
     public boolean setFare(String routeCode, FareCategory category, Season season, double price) {
         Route route = routeDAO.loadRoute(routeCode);
         if (route == null) {
@@ -200,12 +201,12 @@ public class ScheduleController {
     }
 
     // ------------------------------------------------------------------
-    // FR-ADM-07: departure time change
+    // FR-ADM-07: αλλαγή ώρας αναχώρησης
     // ------------------------------------------------------------------
 
     /**
-     * Changes the departure time of one sailing and notifies customers and agencies.
-     * A Delayed sailing stays Delayed: only the end of the ban lifts it (WeatherPolicyEngine).
+     * Αλλάζει την ώρα αναχώρησης ενός δρομολογίου και ειδοποιεί πελάτες και πρακτορεία.
+     * Ένα δρομολόγιο σε κατάσταση DELAYED παραμένει DELAYED: μόνο η λήξη του απαγορευτικού το αίρει (WeatherPolicyEngine).
      */
     public boolean changeDepartureTime(String sailingId, LocalDateTime newDeparture) {
         Sailing sailing = sailingDAO.loadSailing(sailingId);
@@ -221,8 +222,8 @@ public class ScheduleController {
     }
 
     /**
-     * Delay by hand, to try FR-OPS-03, FR-OPS-06 and FR-PAY-04 without a sailing ban. It is not a
-     * command (no undo): the next simulation step lifts it, because WeatherPolicyEngine finds no ban.
+     * Χειροκίνητη καθυστέρηση για δοκιμή των FR-OPS-03, FR-OPS-06 και FR-PAY-04 χωρίς απαγορευτικό απόπλου.
+     * Δεν αποτελεί εντολή (δεν έχει undo): το επόμενο βήμα προσομοίωσης την αίρει, επειδή ο WeatherPolicyEngine δεν βρίσκει απαγορευτικό.
      */
     public boolean delaySailing(String sailingId, LocalDateTime newDeparture) {
         Sailing sailing = sailingDAO.loadSailing(sailingId);
@@ -248,17 +249,17 @@ public class ScheduleController {
     }
 
     // ------------------------------------------------------------------
-    // FR-ADM-08: cancellation
+    // FR-ADM-08: ακύρωση
     // ------------------------------------------------------------------
 
-    /** Cancels one sailing, refunds all its bookings and notifies customers and agencies. */
+    /** Ακυρώνει ένα δρομολόγιο, επιστρέφει τα χρήματα για όλες τις κρατήσεις του και ειδοποιεί πελάτες και πρακτορεία. */
     public boolean cancelSailing(String sailingId) {
         Sailing sailing = sailingDAO.loadSailing(sailingId);
         if (sailing == null) {
             System.out.println("Could not find sailing " + sailingId + ".");
             return false;
         }
-        // kept before refundAll(), which cancels the bookings
+        // Διατηρούνται πριν από την refundAll(), η οποία ακυρώνει τις κρατήσεις
         List<Booking> bookings = activeBookings(sailing);
         try {
             sailing.cancel();
@@ -267,7 +268,7 @@ public class ScheduleController {
             return false;
         }
         sailingDAO.storeSailing(sailing);
-        // the refunds get the simulated time, so they count on the right day of the reports
+        // Οι επιστροφές λαμβάνουν τον χρόνο προσομοίωσης, ώστε να καταγράφονται στη σωστή ημέρα των αναφορών
         paymentController.refundAll(sailing, SimulationClock.getInstance().now());
         String text = "Sailing " + sailingId + " (" + sailing.getRoute().code() + ") on "
                 + sailing.getScheduledDeparture() + " is cancelled. You get a full refund.";
@@ -277,24 +278,24 @@ public class ScheduleController {
     }
 
     // ------------------------------------------------------------------
-    // [Lab 10 — Command] Invoker: history and undo
+    // [Lab 10 — Command] Invoker: ιστορικό και undo
     // ------------------------------------------------------------------
 
-    /** The executed commands, oldest first (for the GUI, like the list of SwingCalculator). */
+    /** Οι εκτελεσμένες εντολές, με σειρά από την παλαιότερη (για την GUI, όπως η λίστα του SwingCalculator). */
     public List<AdminCommand> getHistory() {
         return Collections.unmodifiableList(history);
     }
 
-    /** Undoes the last command. @return false if there is none or it can no longer be undone. */
+    /** Αναιρεί (undo) την τελευταία εντολή. @return false αν δεν υπάρχει καμία ή δεν μπορεί πλέον να αναιρεθεί. */
     public boolean undoLast() {
         return undoAfter(history.size() - 2);
     }
 
     /**
-     * Like {@code undoOperationsAfterIndex}: undoes and removes all the commands after position
-     * {@code index}, from the last one back. The command at {@code index} stays; 0 undoes all of
-     * them, because the initial state is at position 0. It stops at the first command that can no
-     * longer be undone (e.g. the bookings no longer fit in the old ship).
+     * Όπως η {@code undoOperationsAfterIndex}: αναιρεί και αφαιρεί όλες τις εντολές μετά τη θέση
+     * {@code index}, από την τελευταία προς τα πίσω. Η εντολή στη θέση {@code index} παραμένει· το 0 τις
+     * αναιρεί όλες, επειδή η αρχική κατάσταση βρίσκεται στη θέση 0. Σταματά στην πρώτη εντολή που δεν
+     * μπορεί πλέον να αναιρεθεί (π.χ. οι κρατήσεις δεν χωρούν πλέον στο παλιό πλοίο).
      */
     public boolean undoAfter(int index) {
         if (index < 0 || index >= history.size() - 1) {
@@ -315,7 +316,7 @@ public class ScheduleController {
         return true;
     }
 
-    /** Executes a command and keeps it in the history; prints the reason if it is not allowed. */
+    /** Εκτελεί μια εντολή και την κρατά στο ιστορικό· εκτυπώνει την αιτία αν δεν επιτρέπεται. */
     private boolean run(AdminCommand command) {
         try {
             command.execute();
@@ -327,7 +328,7 @@ public class ScheduleController {
         return true;
     }
 
-    /** Like the command "+ 0" that the SwingCalculator starts with: it changes nothing. */
+    /** Όπως η εντολή "+ 0" με την οποία ξεκινά το SwingCalculator: δεν αλλάζει τίποτα. */
     private static final class InitialState implements AdminCommand {
         @Override
         public void execute() {
@@ -343,7 +344,7 @@ public class ScheduleController {
         }
     }
 
-    /** FR-ADM-02. Receiver: the Sailing. */
+    /** FR-ADM-02. Receiver: το Sailing. */
     private final class ChangeShipCommand implements AdminCommand {
         private final Sailing sailing;
         private final Ship ship;
@@ -379,7 +380,7 @@ public class ScheduleController {
         }
     }
 
-    /** FR-ADM-05. Receiver: the Ship. The bookings of its sailings must still fit (as in FR-ADM-02). */
+    /** FR-ADM-05. Receiver: το Ship. Οι κρατήσεις των δρομολογίων του πρέπει να συνεχίζουν να χωρούν (όπως στο FR-ADM-02). */
     private final class SetCapacityCommand implements AdminCommand {
         private final Ship ship;
         private final int[] capacity;
@@ -401,7 +402,7 @@ public class ScheduleController {
             change(previousCapacity, capacity);
         }
 
-        /** Sets {@code to}; if the bookings of a sailing do not fit, puts back {@code back}. */
+        /** Θέτει τη {@code to}· αν οι κρατήσεις κάποιου δρομολογίου δεν χωρούν, επαναφέρει τη {@code back}. */
         private void change(int[] to, int[] back) {
             try {
                 ship.setCapacity(to[0], to[1], to[2], to[3], to[4]);
@@ -425,18 +426,19 @@ public class ScheduleController {
         }
     }
 
+    /** Επιστρέφει πίνακα με τις τρέχουσες χωρητικότητες του πλοίου. */
     private static int[] capacityOf(Ship ship) {
         return new int[] {ship.getDeckSeats(), ship.getNumberedSeats(), ship.getCarSpaces(),
                 ship.getMotorcycleSpaces(), ship.getTruckSpaces()};
     }
 
-    /** FR-ADM-06. Receiver: the Route. */
+    /** FR-ADM-06. Receiver: το Route. */
     private final class SetFareCommand implements AdminCommand {
         private final Route route;
         private final FareCategory category;
         private final Season season;
         private final double price;
-        private Fare previousFare;   // null if the route had no fare for the category and season
+        private Fare previousFare;   // null αν η διαδρομή δεν είχε ναύλο για την κατηγορία και περίοδο
 
         SetFareCommand(Route route, FareCategory category, Season season, double price) {
             this.route = route;
@@ -479,7 +481,7 @@ public class ScheduleController {
         }
     }
 
-    /** FR-ADM-07. Receiver: the Sailing. Customers and agencies are notified of the new time, also on undo. */
+    /** FR-ADM-07. Receiver: το Sailing. Πελάτες και πρακτορεία ειδοποιούνται για τη νέα ώρα, και κατά το undo. */
     private final class ChangeTimeCommand implements AdminCommand {
         private final Sailing sailing;
         private final LocalDateTime newDeparture;
@@ -521,10 +523,10 @@ public class ScheduleController {
     }
 
     // ------------------------------------------------------------------
-    // helpers
+    // Βοηθητικές μέθοδοι
     // ------------------------------------------------------------------
 
-    /** The bookings that still hold seats (Held or Paid). */
+    /** Οι κρατήσεις που εξακολουθούν να δεσμεύουν θέσεις (HELD ή PAID). */
     private List<Booking> activeBookings(Sailing sailing) {
         List<Booking> result = new ArrayList<Booking>();
         for (Booking booking : sailing.getBookings()) {
@@ -535,7 +537,7 @@ public class ScheduleController {
         return result;
     }
 
-    /** One notification per customer booking, and one call for the agencies of the sailing. */
+    /** Μία ειδοποίηση ανά κράτηση πελάτη και μία κλήση για τα πρακτορεία του δρομολογίου. */
     private void sendNotifications(NotificationType type, Sailing sailing, List<Booking> bookings, String text) {
         for (Booking booking : bookings) {
             if (booking.getCustomer() != null) {

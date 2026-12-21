@@ -11,11 +11,13 @@ import gr.tuc.tuclines.model.schedule.FareCategory;
 import gr.tuc.tuclines.model.schedule.Route;
 import gr.tuc.tuclines.model.schedule.Season;
 
-/** [Lab 7 — DAO] File implementation, like {@code FsRecipeDao}: a route and its fares. */
+/** [Lab 7 — DAO] Υλοποίηση αρχείων, όπως η {@code FsRecipeDao}: μία διαδρομή (Route) και τα ναύλα της. */
 public class FsRouteDao extends FsDao<Route> implements RouteDAO {
 
+    /** DAO λιμένων για την επίλυση λιμένων αναχώρησης και άφιξης. */
     private final PortDAO portDAO;
 
+    /** Δημιουργεί το DAO διαδρομών με τον φάκελο αποθήκευσης και το {@link PortDAO}. */
     public FsRouteDao(FsFolder<Route> folder, PortDAO portDAO) {
         super(folder);
         this.portDAO = portDAO;
@@ -80,6 +82,7 @@ public class FsRouteDao extends FsDao<Route> implements RouteDAO {
         return route;
     }
 
+    /** Ανακτά τον λιμένα που αντιστοιχεί στο πεδίο {@code name}, ελέγχοντας ότι υπάρχει. */
     private Port port(Map<String, Object> f, String name) {
         return found(portDAO.loadPort(text(f, name)), "port " + text(f, name));
     }

@@ -11,14 +11,16 @@ import gr.tuc.tuclines.model.notification.NotificationChannel;
 import gr.tuc.tuclines.model.users.Customer;
 
 /**
- * [Lab 7 — DAO] File implementation, like {@code FsRecipeDao}: a customer, the stored payment
- * methods and the message history. The personal data are encrypted, the password is already a
- * salted hash (NFR-08), and the name of the file does not show the email.
+ * [Lab 7 — DAO] Υλοποίηση αρχείων, όπως η {@code FsRecipeDao}: ένας πελάτης, οι αποθηκευμένες
+ * μέθοδοι πληρωμής του και το ιστορικό μηνυμάτων. Τα προσωπικά δεδομένα (PII) κρυπτογραφούνται,
+ * ο κωδικός πρόσβασης είναι ήδη salted hash (NFR-08) και το όνομα αρχείου δεν αποκαλύπτει το email.
  */
 public class FsCustomerDao extends FsDao<Customer> implements CustomerDAO {
 
+    /** DAO δρομολογίων για τη σύνδεση των ειδοποιήσεων κατά τη φόρτωση. */
     private final SailingDAO sailingDAO;
 
+    /** Δημιουργεί το DAO πελατών με τον φάκελο αποθήκευσης και το {@link SailingDAO}. */
     public FsCustomerDao(FsFolder<Customer> folder, SailingDAO sailingDAO) {
         super(folder);
         this.sailingDAO = sailingDAO;
@@ -31,7 +33,7 @@ public class FsCustomerDao extends FsDao<Customer> implements CustomerDAO {
 
     @Override
     public Customer loadCustomer(String email) {
-        return load(email.toLowerCase());   // the Customer keeps the email in lower case
+        return load(email.toLowerCase());   // Η κλάση Customer διατηρεί το email σε πεζούς χαρακτήρες
     }
 
     @Override
@@ -83,7 +85,7 @@ public class FsCustomerDao extends FsDao<Customer> implements CustomerDAO {
     @Override
     protected Customer unMarshal(Map<String, Object> f) {
         String hash = text(f, "passwordHash");
-        // the constructor asks for a password: the real hash replaces it in the next line
+        // Ο constructor ζητά κωδικό πρόσβασης· το πραγματικό hash τον αντικαθιστά στην επόμενη γραμμή
         Customer customer = new Customer(PersonalData.decrypt(text(f, "fullName")),
                 PersonalData.decrypt(text(f, "email")), hash, PersonalData.decrypt(text(f, "mobile")),
                 NotificationChannel.valueOf(text(f, "notificationChannel")));

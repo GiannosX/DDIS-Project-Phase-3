@@ -33,6 +33,7 @@ public class TicketsView extends JPanel {
     JPanel cards;
     JButton myBookingsButton, newSearchButton;
 
+    /** Δημιουργεί την οθόνη προβολής των εκδοθέντων e-tickets μετά την ολοκλήρωση της κράτησης. */
     public TicketsView() {
         setLayout(new BorderLayout(8, 8));
         setBorder(new EmptyBorder(10, 10, 10, 10));
@@ -55,6 +56,7 @@ public class TicketsView extends JPanel {
         add(bottom, BorderLayout.SOUTH);
     }
 
+    /** Εμφανίζει τον κωδικό κράτησης και δημιουργεί μια κάρτα για κάθε e-ticket. */
     public void showTickets(Booking booking) {
         header.setText("(!) Η κράτηση " + booking.getCode() + " ολοκληρώθηκε! Τα e-tickets στάλθηκαν.");
         cards.removeAll();
@@ -65,6 +67,7 @@ public class TicketsView extends JPanel {
         cards.repaint();
     }
 
+    /** Κατασκευάζει την κάρτα ενός e-ticket (επιβάτη ή οχήματος) με ενδεικτικό QR. */
     private static JPanel card(Ticket t, Booking b) {
         String[] labels;
         String[] values;
@@ -104,6 +107,7 @@ public class TicketsView extends JPanel {
         return card;
     }
 
+    /** Συνδέει παρατηρητή στα κουμπιά πλοήγησης προς τις κρατήσεις ή νέα αναζήτηση. */
     public void addButtonObserver(ActionListener listener) {
         myBookingsButton.addActionListener(listener);
         newSearchButton.addActionListener(listener);
@@ -122,6 +126,7 @@ public class TicketsView extends JPanel {
             setPreferredSize(new Dimension(CELLS * CELL + 8, CELLS * CELL + 8));
         }
 
+        /** Σχεδιάζει το ενδεικτικό τετραγωνικό μοτίβο QR στον καμβά. */
         @Override
         protected void paintComponent(Graphics g) {
             g.setColor(Color.WHITE);
@@ -142,6 +147,7 @@ public class TicketsView extends JPanel {
             }
         }
 
+        /** Υπολογίζει αν ένα κελί ανήκει στα γωνιαία τετράγωνα ευθυγράμμισης (finder patterns). */
         private static boolean finderCell(int r, int c) {
             r = Math.min(r, 6);
             c = Math.min(c, 6);

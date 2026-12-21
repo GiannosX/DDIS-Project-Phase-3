@@ -25,6 +25,7 @@ public final class DemoData {
             + "   ·   Διαχειριστής: admin@tuclines.gr / admin12345"
             + "   ·   Κωδικοί προσφοράς: TUC10, WELCOME5";
 
+    /** Βοηθητική κλάση — δεν αρχικοποιείται. */
     private DemoData() {
     }
 

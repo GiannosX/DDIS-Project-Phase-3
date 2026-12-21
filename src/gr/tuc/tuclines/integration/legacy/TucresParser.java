@@ -11,26 +11,26 @@ import java.util.Map;
 import gr.tuc.tuclines.model.schedule.FareCategory;
 
 /**
- * [Out of scope] Reads the legacy TUCRES v2.3 files (ReadMe §2).
- * A bad row is written to the log as "FILE line N: reason" and skipped, never a crash,
- * like FsRecipeDao.loadRecipes in Lab 7.
+ * [Εκτός πεδίου (out of scope)] Αναγιγνώσκει τα legacy αρχεία TUCRES v2.3 (ReadMe §2).
+ * Κάθε εσφαλμένη γραμμή καταγράφεται στο log ως "FILE line N: reason" και παραλείπεται, χωρίς διακοπή (crash),
+ * όπως η FsRecipeDao.loadRecipes στο Lab 7.
  */
 public class TucresParser {
 
     /**
-     * Returns the data rows of a file, each as Map<field, value>.
-     * Each map also has the key "#LINE" with the line number, for the log.
+     * Επιστρέφει τις γραμμές δεδομένων ενός αρχείου, καθεμία ως Map<field, value>.
+     * Κάθε map περιέχει επίσης το κλειδί "#LINE" με τον αριθμό γραμμής, για το log.
      */
     public static List<Map<String, String>> parse(String fileName, String text, List<String> log) {
         List<Map<String, String>> rows = new ArrayList<>();
         String[] lines = text.split("\r\n");
 
-        // line 1: #TUCRES v2.3;EXPORT=...;ROWS=n;DATE=...
+        // γραμμή 1: #TUCRES v2.3;EXPORT=...;ROWS=n;DATE=...
         if (!lines[0].startsWith("#TUCRES v2.3")) {
             log.add(fileName + " line 1: not a TUCRES file");
             return rows;
         }
-        // line 2: field names
+        // γραμμή 2: ονόματα πεδίων
         String[] fields = lines[1].split(";", -1);
 
         int dataLines = 0;
@@ -57,7 +57,7 @@ public class TucresParser {
         if (!eof) {
             log.add(fileName + ": no #EOF, the file may be cut");
         }
-        // check the ROWS of the header
+        // έλεγχος του ROWS της επικεφαλίδας
         String rowsValue = lines[0].replaceAll(".*ROWS=(\\d+).*", "$1");
         if (!rowsValue.equals(String.valueOf(dataLines))) {
             log.add(fileName + ": header ROWS=" + rowsValue + " but " + dataLines + " data lines");
@@ -65,30 +65,32 @@ public class TucresParser {
         return rows;
     }
 
-    /** "8,00" → 8.0 */
+    /** Μετατρέπει δεκαδικό με κόμμα σε double ("8,00" → 8.0). */
     public static double decimal(String value) {
         return Double.parseDouble(value.replace(',', '.'));
     }
 
-    /** Yes/no: the Greek capital letters Nu → true, Omicron → false */
+    /** Ναι/όχι: τα ελληνικά κεφαλαία γράμματα Ν → true, Ο → false. */
     public static boolean yesNo(String value) {
         if (value.equals("Ν")) return true;
         if (value.equals("Ο")) return false;
         throw new IllegalArgumentException("not a yes/no value (expected Greek N or O)");
     }
 
-    /** "16/07/1980" → 1980-07-16 */
+    /** Αναλύει ημερομηνία ("16/07/1980" → 1980-07-16). */
     public static LocalDate date(String value) {
         return LocalDate.parse(value, DateTimeFormatter.ofPattern("dd/MM/yyyy"));
     }
 
-    /** "2100" → 21:00 */
+    /** Αναλύει ώρα ("2100" → 21:00). */
     public static LocalTime time(String value) {
         return LocalTime.parse(value, DateTimeFormatter.ofPattern("HHmm"));
     }
 
-    /** Legacy category names → FareCategory, as in the table of ReadMe §2.
-     *  The Greek strings below are data: they must match the .DAT files exactly. */
+    /**
+     * Αντιστοιχίζει τα legacy ονόματα κατηγοριών σε FareCategory, σύμφωνα με τον πίνακα του ReadMe §2.
+     * Τα ελληνικά strings παρακάτω είναι δεδομένα: πρέπει να ταιριάζουν επακριβώς με τα αρχεία .DAT.
+     */
     public static FareCategory category(String value) {
         switch (value) {
             case "ΚΑΤΑΣΤΡΩΜΑ": return FareCategory.DECK;

@@ -7,17 +7,21 @@ import java.util.Map;
 import gr.tuc.tuclines.model.booking.Booking;
 
 /**
- * [Lab 7 — DAO] In-memory implementation: counterpart of {@code lab.af.dao.dao.FsRecipeDao}.
- * Receives its DataSource (the {@code Map}) from {@link InMemoryDAOFactory}, just as
- * {@code FsRecipeDao} receives the {@code recipes} folder from {@code FsDAOFactory}.
+ * [Lab 7 — DAO] Υλοποίηση στη μνήμη (in-memory): αντίστοιχο της {@code lab.af.dao.dao.FsRecipeDao}.
+ * Λαμβάνει το DataSource της (το {@code Map}) από το {@link InMemoryDAOFactory}, όπως η
+ * {@code FsRecipeDao} λαμβάνει τον φάκελο {@code recipes} από το {@code FsDAOFactory}.
  */
 public class InMemoryBookingDao implements BookingDAO {
 
+    /** In-memory αποθήκη κρατήσεων με κλειδί τον κωδικό κράτησης. */
     private Map<String, Booking> bookingStore;
 
+    /** Δημιουργεί το DAO κρατήσεων πάνω στο καθορισμένο {@code Map}. */
     public InMemoryBookingDao(Map<String, Booking> bookingStore) {
         this.bookingStore = bookingStore;
     }
+
+    // Μέθοδοι CRUD του interface BookingDAO
 
     @Override
     public List<Booking> loadBookings() {

@@ -1,16 +1,18 @@
 package gr.tuc.tuclines.model.booking;
 
-/** Passenger accommodation category. The names are the same as in the Agency Service. */
+/** Κατηγορία διαμονής επιβάτη. Τα ονόματα ταυτίζονται με εκείνα του Agency Service. */
 public enum SeatCategory {
-    DECK,     // deck (legacy KATASTROMA)
-    SEAT,     // numbered seat (legacy THESI)
-    CABIN_2,  // 2-bed cabin (legacy KAMPINA2)
-    CABIN_4;  // 4-bed cabin (legacy KAMPINA4)
+    DECK,     // κατάστρωμα (legacy KATASTROMA)
+    SEAT,     // αριθμημένη θέση (legacy THESI)
+    CABIN_2,  // 2κλινη καμπίνα (legacy KAMPINA2)
+    CABIN_4;  // 4κλινη καμπίνα (legacy KAMPINA4)
 
+    /** Επιστρέφει true αν η κατηγορία αφορά καμπίνα. */
     public boolean isCabin() {
         return this == CABIN_2 || this == CABIN_4;
     }
 
+    /** Επιστρέφει τον αριθμό κλινών/θέσεων που αντιστοιχούν στην κατηγορία. */
     public int beds() {
         switch (this) {
             case CABIN_2: return 2;

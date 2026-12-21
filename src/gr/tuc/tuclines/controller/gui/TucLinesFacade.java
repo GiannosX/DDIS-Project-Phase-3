@@ -37,12 +37,16 @@ public interface TucLinesFacade {
 
     // ---------------- Λογαριασμοί (FR-CUST-01..02) ----------------
 
+    /** Αυθεντικοποιεί πελάτη με email και κωδικό. */
     Customer loginCustomer(String email, String password);
 
+    /** Εγγράφει νέο πελάτη στο σύστημα. */
     Customer register(String fullName, String email, String password, String mobile, NotificationChannel channel);
 
+    /** Αυθεντικοποιεί διαχειριστή συστήματος. */
     Administrator loginAdmin(String email, String password);
 
+    /** Αυθεντικοποιεί υπάλληλο λιμένα. */
     PortEmployee loginEmployee(String email, String password);
 
     /** Αποσύνδεση: μετά από αυτήν τα στοιχεία του πελάτη δεν είναι προσβάσιμα (NFR-08). */
@@ -51,8 +55,10 @@ public interface TucLinesFacade {
     /** Κλείνει το παράθυρο: περιμένει να αποθηκευτεί ό,τι τρέχει. */
     void close();
 
+    /** Προσθέτει αποθηκευμένη μέθοδο πληρωμής στο προφίλ του πελάτη. */
     void addPaymentMethod(Customer customer, PaymentMethod method);
 
+    /** Αφαιρεί αποθηκευμένη μέθοδο πληρωμής από το προφίλ του πελάτη. */
     void removePaymentMethod(Customer customer, PaymentMethod method);
 
     /** FR-CUST-03: μόνο για τον συνδεδεμένο πελάτη (NFR-08). */
@@ -60,6 +66,7 @@ public interface TucLinesFacade {
 
     // ---------------- Κράτηση (FR-BK-01..09, FR-PAY-01..04) ----------------
 
+    /** Επιστρέφει όλα τα διαθέσιμα λιμάνια. */
     List<Port> getPorts();
 
     /** FR-BK-01: δρομολόγια από → προς την ημέρα {@code date}, με ανοιχτές πωλήσεις. */
@@ -94,6 +101,7 @@ public interface TucLinesFacade {
     /** Από χθες και μετά, κατά ώρα αναχώρησης: τα παλιότερα δεν αλλάζουν πια. */
     List<Sailing> getSailings();
 
+    /** Επιστρέφει όλα τα πλοία του στόλου. */
     List<Ship> getShips();
 
     /** FR-ADM-07 */
@@ -108,8 +116,10 @@ public interface TucLinesFacade {
     /** FR-ADM-08 + FR-PAY-03. @return πόσες κρατήσεις αποζημιώθηκαν */
     int cancelSailing(Sailing sailing);
 
+    /** Επιστρέφει τις ακτοπλοϊκές γραμμές. */
     List<Route> getRoutes();
 
+    /** Επιστρέφει τα πρότυπα δρομολογίων ({@link SailingTemplate}). */
     List<SailingTemplate> getTemplates();
 
     /** FR-ADM-05: αποτυγχάνει αν οι κρατήσεις κάποιου δρομολογίου δεν χωρούν πια. */
@@ -132,6 +142,7 @@ public interface TucLinesFacade {
     /** Αναιρεί όσες αλλαγές έγιναν μετά τη θέση {@code index}. Με 0 αναιρούνται όλες. */
     void undoChanges(int index);
 
+    /** Επιστρέφει τα ονόματα των διαθέσιμων πολιτικών προτεραιότητας πρακτορείων. */
     List<String> getPriorityPolicies();
 
     /** FR-ADM-04, FR-ADM-09 */
@@ -141,6 +152,7 @@ public interface TucLinesFacade {
     /** FR-SIM-01 */
     void startSimulation(LocalDateTime from, LocalDateTime to);
 
+    /** Επιστρέφει αν απομένει επόμενο ωριαίο βήμα στην προσομοίωση. */
     boolean hasNextStep();
 
     /** Καλείται πριν από κάθε {@link #step()}: περιμένει όσο ισχύει η παύση. Όχι από το Swing thread. */
@@ -149,11 +161,13 @@ public interface TucLinesFacade {
     /** Παύση: η προσομοίωση σταματά πριν από το επόμενο βήμα και συνεχίζει με {@link #resumeSimulation()}. */
     void pauseSimulation();
 
+    /** Συνεχίζει την προσομοίωση μετά από παύση. */
     void resumeSimulation();
 
     /** FR-SIM-02/03: ένα ωριαίο βήμα. @return οι γραμμές αποτελεσμάτων του βήματος */
     List<String> step();
 
+    /** Επιστρέφει την τρέχουσα εικονική ώρα του ρολογιού συστήματος. */
     LocalDateTime currentTime();
 
     /** Η λήξη που προτείνει το σενάριο της ομάδας για την προσομοίωση. */
@@ -164,11 +178,15 @@ public interface TucLinesFacade {
     /** Τα δρομολόγια που αναχωρούν από το λιμάνι του υπαλλήλου (NFR-08). */
     List<Sailing> sailingsFor(PortEmployee employee);
 
+    /** Επιστρέφει τους ενεργούς επιβάτες πληρωμένων κρατήσεων του δρομολογίου (NFR-08). */
     List<Passenger> passengersOf(PortEmployee employee, Sailing sailing);
 
+    /** Επιστρέφει τα ενεργά οχήματα πληρωμένων κρατήσεων του δρομολογίου (NFR-08). */
     List<Vehicle> vehiclesOf(PortEmployee employee, Sailing sailing);
 
+    /** Πραγματοποιεί check-in επιβάτη από εξουσιοδοτημένο υπάλληλο λιμένα. */
     void checkInPassenger(PortEmployee employee, Passenger passenger);
 
+    /** Πραγματοποιεί check-in οχήματος από εξουσιοδοτημένο υπάλληλο λιμένα. */
     void checkInVehicle(PortEmployee employee, Vehicle vehicle);
 }

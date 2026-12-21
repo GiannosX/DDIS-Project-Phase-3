@@ -16,10 +16,19 @@ import gr.tuc.tuclines.view.employee.CheckInView;
 /** Controller της οθόνης υπαλλήλου λιμένα: check-in επιβατών και οχημάτων (FR-CHK-02..04). */
 public class EmployeeController implements ActionListener, ItemListener {
 
+    /** Κύριο παράθυρο GUI. */
     private final MainFrame view;
+    /** Facade προς τη λογική του συστήματος. */
     private final TucLinesFacade facade;
+    /** Ο τρέχων συνδεδεμένος υπάλληλος λιμένα. */
     private PortEmployee employee;
 
+    /**
+     * Δημιουργεί τον controller υπαλλήλου λιμένα και συνδέει τους listeners της CheckInView.
+     *
+     * @param view   το κεντρικό παράθυρο
+     * @param facade η πρόσοψη ({@link TucLinesFacade}) προς το σύστημα
+     */
     public EmployeeController(MainFrame view, TucLinesFacade facade) {
         this.view = view;
         this.facade = facade;
@@ -27,16 +36,19 @@ public class EmployeeController implements ActionListener, ItemListener {
         view.getCheckInView().addComboObserver(this);
     }
 
+    /** Αρχικοποιεί την οθόνη check-in κατά τη σύνδεση του υπαλλήλου λιμένα. */
     public void start(PortEmployee e) {
         employee = e;
         view.getCheckInView().setEmployee(e);
         refresh();
     }
 
+    /** Καθαρίζει την αναφορά στον συνδεδεμένο υπάλληλο κατά την αποσύνδεση. */
     public void stop() {
         employee = null;
     }
 
+    /** Διαχειρίζεται τα κουμπιά check-in επιβάτη, check-in οχήματος και ανανέωσης. */
     @Override
     public void actionPerformed(ActionEvent e) {
         if (employee == null) {
@@ -61,6 +73,7 @@ public class EmployeeController implements ActionListener, ItemListener {
         }
     }
 
+    /** Ενημερώνει τις λίστες επιβατών και οχημάτων όταν αλλάζει το επιλεγμένο δρομολόγιο. */
     @Override
     public void itemStateChanged(ItemEvent e) {
         if (e.getStateChange() == ItemEvent.SELECTED && employee != null) {
@@ -68,11 +81,13 @@ public class EmployeeController implements ActionListener, ItemListener {
         }
     }
 
+    /** Ανανεώνει τα διαθέσιμα δρομολόγια του λιμένα και τις λίστες επιβίβασης. */
     private void refresh() {
         view.getCheckInView().setSailings(facade.sailingsFor(employee));
         showLists();
     }
 
+    /** Εμφανίζει τους επιβάτες και τα οχήματα του επιλεγμένου δρομολογίου. */
     private void showLists() {
         CheckInView v = view.getCheckInView();
         Sailing s = v.getSelectedSailing();
@@ -86,6 +101,7 @@ public class EmployeeController implements ActionListener, ItemListener {
         v.showVehicles(facade.vehiclesOf(employee, s));
     }
 
+    /** Εκτελεί το check-in του επιλεγμένου επιβάτη (FR-CHK-02). */
     private void checkInPassenger() {
         Passenger p = view.getCheckInView().getSelectedPassenger();
         if (p == null) {
@@ -98,6 +114,7 @@ public class EmployeeController implements ActionListener, ItemListener {
                 + (p.isNeedsAssistance() ? "\n(!) Ο επιβάτης χρειάζεται βοήθεια επιβίβασης." : ""));
     }
 
+    /** Εκτελεί το check-in του επιλεγμένου οχήματος (FR-CHK-04). */
     private void checkInVehicle() {
         Vehicle v = view.getCheckInView().getSelectedVehicle();
         if (v == null) {

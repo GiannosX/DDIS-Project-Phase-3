@@ -7,18 +7,19 @@ import java.util.Objects;
 
 import gr.tuc.tuclines.model.fleet.Port;
 
-/** «entity» Route — direct line between two ports (GRAMMES.DAT). */
+/** «entity» Route — απευθείας ακτοπλοϊκή γραμμή μεταξύ δύο λιμανιών (GRAMMES.DAT). */
 public class Route {
 
-    /** Route 0..* — departs from — 1 Port */
+    /** Συσχέτιση: Route 0..* — αναχωρεί από — 1 Port */
     private final Port departurePort;
-    /** Route 0..* — arrives at — 1 Port */
+    /** Συσχέτιση: Route 0..* — φτάνει σε — 1 Port */
     private final Port arrivalPort;
     private int durationMinutes;
 
-    /** Fare 0..* — applies to — 1 Route */
+    /** Συσχέτιση: Fare 0..* — ισχύει για — 1 Route */
     private final List<Fare> fares = new ArrayList<>();
 
+    /** Δημιουργεί ακτοπλοϊκή γραμμή με λιμάνι αναχώρησης, άφιξης και διάρκεια σε λεπτά. */
     public Route(Port departurePort, Port arrivalPort, int durationMinutes) {
         this.departurePort = Objects.requireNonNull(departurePort, "departurePort");
         this.arrivalPort = Objects.requireNonNull(arrivalPort, "arrivalPort");
@@ -28,7 +29,7 @@ public class Route {
         setDurationMinutes(durationMinutes);
     }
 
-    /** The fare for a category and season. */
+    /** Επιστρέφει τον ναύλο για συγκεκριμένη κατηγορία και περίοδο. */
     public Fare findFare(FareCategory category, Season season) {
         return fares.stream()
                 .filter(f -> f.appliesTo(category, season))
@@ -37,22 +38,23 @@ public class Route {
                         "No fare " + category + "/" + season + " for route " + code()));
     }
 
-    /** Adds or replaces the fare of the same category and season. */
+    /** Προσθέτει ή αντικαθιστά τον ναύλο της ίδιας κατηγορίας και περιόδου. */
     public void setFare(Fare fare) {
         fares.removeIf(f -> f.appliesTo(fare.getCategory(), fare.getSeason()));
         fares.add(fare);
     }
 
-    /** Removes the fare of a category and season (used to undo a new fare, FR-ADM-06). */
+    /** Αφαιρεί τον ναύλο μιας κατηγορίας και περιόδου (χρησιμοποιείται για αναίρεση νέου ναύλου, FR-ADM-06). */
     public void removeFare(FareCategory category, Season season) {
         fares.removeIf(f -> f.appliesTo(category, season));
     }
 
-    /** E.g. "CHQ-PIR", like the route field of the Agency Service. */
+    /** Π.χ. "CHQ-PIR", όπως το πεδίο route του Agency Service. */
     public String code() {
         return departurePort.getCode() + "-" + arrivalPort.getCode();
     }
 
+    // Getters και setters
     public Port getDeparturePort() { return departurePort; }
     public Port getArrivalPort() { return arrivalPort; }
     public int getDurationMinutes() { return durationMinutes; }
