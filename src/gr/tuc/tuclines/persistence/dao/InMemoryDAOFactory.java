@@ -24,17 +24,10 @@ import gr.tuc.tuclines.model.users.Customer;
  */
 public class InMemoryDAOFactory extends DAOFactory {
 
-<<<<<<< HEAD
-    // [Lab 7 — DAO] DataSource, like FsDAOFactory's recipsFolder.
-    // [Out of scope] The "recipes" folder stays on disk no matter how many new FsDAOFactory() are created.
-    // In memory only static keeps the data; otherwise every getDAOFactory() would see empty data
-    // (contract: "DAOFactory filled after TucresDataLoader").
-=======
     // [Lab 7 — DAO] DataSource, όπως το recipsFolder της FsDAOFactory.
     // Ο φάκελος "recipes" παραμένει στον δίσκο ανεξάρτητα από το πόσα new FsDAOFactory() δημιουργούνται.
     // Στη μνήμη μόνο το static διατηρεί τα δεδομένα· αλλιώς κάθε getDAOFactory() θα έβλεπε κενά δεδομένα
-    // (σύμβαση: "DAOFactory filled after LegacyImporter").
->>>>>>> 2631b01b1771004dab1b360c729768d27dc3b75c
+    // (σύμβαση: "DAOFactory filled after TucresDataLoader").
     private static final Map<String, Agency> agencyStore = new LinkedHashMap<String, Agency>();
     private static final Map<String, Booking> bookingStore = new LinkedHashMap<String, Booking>();
     private static final Map<String, Customer> customerStore = new LinkedHashMap<String, Customer>();

@@ -275,8 +275,7 @@ public class AgencyJsonMapper {
         return writeJson(root);
     }
 
-<<<<<<< HEAD
-    /** Ένα αποτέλεσμα όπως το περιμένει ο server (guide §3.3), ή null χωρίς requestId. */
+    /** Ένα αποτέλεσμα όπως το περιμένει ο server (οδηγός §3.3), ή null χωρίς requestId. */
     public Map<String, Object> toResultMap(AgencyResult r) {
         if (r.getRequestId() == null || r.getRequestId().isBlank()) {
             return null;
@@ -312,10 +311,7 @@ public class AgencyJsonMapper {
         return obj;
     }
 
-    /** Δημιουργεί το map ενός event για {@code POST /agency-service/sales-events} (guide §3.4). */
-=======
     /** Δημιουργεί το map ενός event για {@code POST /agency-service/sales-events} (οδηγός §3.4). */
->>>>>>> 2631b01b1771004dab1b360c729768d27dc3b75c
     public Map<String, Object> buildSalesEvent(Booking booking, String eventId, LocalDateTime occurredAt) {
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("eventId", eventId);

@@ -640,14 +640,9 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
         }
     }
 
-<<<<<<< HEAD
+    /** Επεξεργάζεται τα αιτήματα πρακτορείων που ανακτήθηκαν στο βήμα και σημειώνει τυχόν αποτυχία σύνδεσης. */
     private void processAgencies(LocalDateTime to) {
         for (AgencyResult r : agencies.processFetched(to)) {
-=======
-    /** Επεξεργάζεται τα αιτήματα πρακτορείων για το διάστημα του βήματος και σημειώνει τυχόν αποτυχία σύνδεσης. */
-    private void processAgencies(LocalDateTime from, LocalDateTime to) {
-        for (AgencyResult r : agencies.processStep(from, to)) {
->>>>>>> 2631b01b1771004dab1b360c729768d27dc3b75c
             stepNotes.add("  Αίτημα πρακτορείου " + r.getRequestId() + ": " + r.getStatus()
                     + (r.getBookingCode() != null ? " (κράτηση " + r.getBookingCode() + ")" : "")
                     + (r.getReason() != null ? " – " + r.getReason() : ""));

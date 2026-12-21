@@ -137,19 +137,13 @@ public class AgencyRequestProcessor {
     public List<AgencyResult> processStep(LocalDateTime from, LocalDateTime to) {
         Objects.requireNonNull(from, "from");
         Objects.requireNonNull(to, "to");
-<<<<<<< HEAD
-        agencyService.flushOutbox(); // results or sales events of earlier failed steps (NFR-05)
+        agencyService.flushOutbox(); // εκκρεμή αποτελέσματα ή συμβάντα πωλήσεων από αποτυχημένα βήματα (NFR-05)
         fetchRequests(from, to);
         List<AgencyResult> results = processFetched(to);
-=======
-
-        // 1. Επανάληψη αποστολής εκκρεμών αποτελεσμάτων ή συμβάντων πωλήσεων από αποτυχημένα βήματα (NFR-05)
->>>>>>> 2631b01b1771004dab1b360c729768d27dc3b75c
         agencyService.flushOutbox();
         return results;
     }
 
-<<<<<<< HEAD
     /**
      * 1 · ΛΗΨΗ: ανακτά τα αιτήματα από το (τελευταία επιτυχία, to], σε κομμάτια το πολύ 14
      * ημερών (όριο του server), και τα κρατά μέχρι την {@link #processFetched}. Κάθε requestId
@@ -159,12 +153,8 @@ public class AgencyRequestProcessor {
         Objects.requireNonNull(from, "from");
         Objects.requireNonNull(to, "to");
 
-        // If an earlier step failed, recover from lastSuccessfulTo.
-        // On the first call the watermark starts at 'from', so a failed first fetch is retried too.
-=======
-        // 2. Ανάκτηση αιτημάτων — αν απέτυχε προηγούμενο βήμα, ανάκτηση από το lastSuccessfulTo.
-        //    Στην πρώτη κλήση το όριο ξεκινά από το 'from', ώστε να ξαναδοκιμαστεί και αποτυχημένη αρχική ανάκτηση.
->>>>>>> 2631b01b1771004dab1b360c729768d27dc3b75c
+        // Αν απέτυχε προηγούμενο βήμα, ανάκτηση από το lastSuccessfulTo.
+        // Στην πρώτη κλήση το όριο ξεκινά από το 'from', ώστε να ξαναδοκιμαστεί και αποτυχημένη αρχική ανάκτηση.
         if (lastSuccessfulTo == null) {
             lastSuccessfulTo = from;
         }
@@ -180,15 +170,10 @@ public class AgencyRequestProcessor {
                 chunkTo = to;
             }
             try {
-<<<<<<< HEAD
                 for (AgencyRequest req : agencyService.fetchRequests(chunkFrom, chunkTo)) {
                     keep(req, waiting);
                 }
-                lastSuccessfulTo = chunkTo; // Advance watermark ONLY after successful fetch & parse (§7)
-=======
-                fetched.addAll(agencyService.fetchRequests(chunkFrom, chunkTo));
                 lastSuccessfulTo = chunkTo; // Προώθηση του watermark ΜΟΝΟ μετά από επιτυχή ανάκτηση & parsing (§7)
->>>>>>> 2631b01b1771004dab1b360c729768d27dc3b75c
             } catch (GatewayException e) {
                 System.err.println("[AgencyRequestProcessor] Failed to fetch requests for ("
                         + chunkFrom + ", " + chunkTo + "]: " + e.getMessage());
@@ -198,24 +183,11 @@ public class AgencyRequestProcessor {
         }
     }
 
-<<<<<<< HEAD
-    /** Each requestId once (guide §1.3): not if already processed, or already waiting from this or an earlier answer. */
+    /** Κάθε requestId μία φορά (οδηγός §1.3): όχι αν έχει ήδη επεξεργαστεί ή αν περιμένει ήδη από αυτή ή από προηγούμενη απάντηση. */
     private void keep(AgencyRequest req, Set<String> waiting) {
         String id = req.getRequestId();
         if (id == null || id.isBlank()) {
-            return; // guide §3.3: logged by the mapper, nothing is submitted
-=======
-        // 3. Αφαίρεση διπλότυπων ήδη επεξεργασμένων requestIds (§1.3)
-        List<AgencyRequest> fresh = new ArrayList<>();
-        for (AgencyRequest req : fetched) {
-            if (req.getRequestId() == null || req.getRequestId().isBlank()) {
-                continue;
-            }
-            if (processedRequestIds.contains(req.getRequestId())) {
-                continue;
-            }
-            fresh.add(req);
->>>>>>> 2631b01b1771004dab1b360c729768d27dc3b75c
+            return; // οδηγός §3.3: το καταγράφει ο mapper, δεν υποβάλλεται τίποτα
         }
         if (processedRequestIds.contains(id) || !waiting.add(id)) {
             System.out.println("[AgencyRequestProcessor] Request " + id + " seen again, ignored.");
@@ -235,19 +207,11 @@ public class AgencyRequestProcessor {
             return new ArrayList<>();
         }
 
-<<<<<<< HEAD
-        // Order by active priority policy (FR-ADM-04)
-=======
-        // 4. Ταξινόμηση βάσει της ενεργής PriorityPolicy (FR-ADM-04)
->>>>>>> 2631b01b1771004dab1b360c729768d27dc3b75c
+        // Ταξινόμηση βάσει της ενεργής PriorityPolicy (FR-ADM-04)
         PriorityPolicy policy = activePriorityPolicy();
         List<AgencyRequest> ordered = policy.order(new ArrayList<>(fetchedRequests));
 
-<<<<<<< HEAD
-        // Process each request safely
-=======
-        // 5. Ασφαλής επεξεργασία κάθε αιτήματος
->>>>>>> 2631b01b1771004dab1b360c729768d27dc3b75c
+        // Ασφαλής επεξεργασία κάθε αιτήματος
         List<AgencyResult> results = new ArrayList<>(ordered.size());
         for (AgencyRequest req : ordered) {
             AgencyResult res = processSingle(req, to);
@@ -256,19 +220,8 @@ public class AgencyRequestProcessor {
             results.add(res);
         }
 
-<<<<<<< HEAD
-        // Kept for the next sending (the Outbox keeps them if the server fails transiently)
+        // Κρατούνται για την επόμενη αποστολή (το Outbox τα διατηρεί σε παροδική αποτυχία του server)
         agencyService.queueResults(results);
-=======
-        // 6. Υποβολή αποτελεσμάτων (το Outbox τα διατηρεί σε παροδική αποτυχία του server)
-        try {
-            agencyService.submitResults(results);
-        } catch (GatewayException e) {
-            System.err.println("[AgencyRequestProcessor] Failed to submit " + results.size()
-                    + " results (kept in Outbox for retry): " + e.getMessage());
-        }
-
->>>>>>> 2631b01b1771004dab1b360c729768d27dc3b75c
         return results;
     }
 

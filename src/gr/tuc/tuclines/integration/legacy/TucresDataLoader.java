@@ -25,11 +25,7 @@ import gr.tuc.tuclines.persistence.dao.DAOFactory;
  * Κάθε εσφαλμένη γραμμή καταγράφεται στο log ως "FILE line N: reason" και παραλείπεται, χωρίς διακοπή (crash).
  * Στο τέλος, η getSummary() δίνει loaded / rejected ανά αρχείο.
  * <p>
-<<<<<<< HEAD
- * Usage: {@code new TucresDataLoader().run(gateway);}
-=======
- * Χρήση: {@code new LegacyImporter().run(gateway);}
->>>>>>> 2631b01b1771004dab1b360c729768d27dc3b75c
+ * Χρήση: {@code new TucresDataLoader().run(gateway);}
  */
 public class TucresDataLoader {
 

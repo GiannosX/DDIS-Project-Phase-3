@@ -841,7 +841,6 @@ public class SimulationEngine {
         }
     }
 
-<<<<<<< HEAD
     /** Ως εδώ έχουν ανακτηθεί τα δελτία καιρού, για να συνεχίσει από εκεί μετά από επανεκκίνηση. */
     public synchronized LocalDateTime getWeatherFetchedUntil() {
 
@@ -884,10 +883,6 @@ public class SimulationEngine {
      * με τα τελευταία γνωστά δελτία και το διάστημα ζητείται ξανά στο επόμενο βήμα.
      */
     private Fetched fetch(
-=======
-    /** Επεξεργάζεται ένα ωριαίο βήμα προσομοίωσης από {@code from} έως {@code to}. */
-    private StepResult processHour(
->>>>>>> 2631b01b1771004dab1b360c729768d27dc3b75c
             LocalDateTime from,
             LocalDateTime to) {
 

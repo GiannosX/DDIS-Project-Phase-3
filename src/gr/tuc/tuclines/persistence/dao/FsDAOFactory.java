@@ -88,12 +88,8 @@ public class FsDAOFactory extends DAOFactory {
 
     @Override
     public void clear() {
-<<<<<<< HEAD
-        settingsFolder.clear();   // first: without settings the rest do not count as saved data
-        outboxFolder.clear();     // a new start is a new run on the server too
-=======
         settingsFolder.clear();   // Πρώτα οι ρυθμίσεις: χωρίς αυτές τα υπόλοιπα δεν θεωρούνται αποθηκευμένα δεδομένα
->>>>>>> 2631b01b1771004dab1b360c729768d27dc3b75c
+        outboxFolder.clear();     // νέα αρχή σημαίνει και νέα εκτέλεση στον server
         bookingFolder.clear();
         customerFolder.clear();
         agencyFolder.clear();
