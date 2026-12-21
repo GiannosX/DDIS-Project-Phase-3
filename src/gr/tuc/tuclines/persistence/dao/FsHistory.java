@@ -15,14 +15,15 @@ import gr.tuc.tuclines.model.notification.NotificationType;
 import gr.tuc.tuclines.model.users.Customer;
 
 /**
- * The two lists that more than one file DAO writes: the notifications of a customer or an agency
- * (FR-OPS-07) and the financial transactions of a booking or an agency (NFR-09).
+ * Οι δύο λίστες που γράφουν περισσότερα από ένα file DAO: οι ειδοποιήσεις ενός customer ή ενός agency
+ * (FR-OPS-07) και οι οικονομικές συναλλαγές (financial transactions) ενός booking ή ενός agency (NFR-09).
  */
 final class FsHistory {
 
     private FsHistory() {
     }
 
+    /** Μετατρέπει τη λίστα ειδοποιήσεων σε δομή πεδίων κατάλληλη για JSON. */
     static List<Object> marshalNotifications(List<Notification> notifications) {
         List<Object> result = new ArrayList<Object>();
         for (Notification n : notifications) {
@@ -37,7 +38,7 @@ final class FsHistory {
         return result;
     }
 
-    /** Makes the notifications again. The constructor gives each one to its receiver and sailing. */
+    /** Ανακατασκευάζει τις ειδοποιήσεις. Ο constructor αποδίδει καθεμία στον παραλήπτη και στο δρομολόγιό της. */
     static void unMarshalNotifications(List<Map<String, Object>> notifications, SailingDAO sailingDAO,
                                        Customer customer, Agency agency) {
         for (Map<String, Object> f : notifications) {
@@ -49,6 +50,7 @@ final class FsHistory {
         }
     }
 
+    /** Μετατρέπει τη λίστα οικονομικών συναλλαγών σε δομή πεδίων κατάλληλη για JSON. */
     static List<Object> marshalTransactions(List<FinancialTransaction> transactions) {
         List<Object> result = new ArrayList<Object>();
         for (FinancialTransaction t : transactions) {
@@ -58,14 +60,14 @@ final class FsHistory {
             f.put("timestamp", t.getTimestamp());
             f.put("reason", t.getReason());
             f.put("providerReference", t.getProviderReference());
-            // a reversal says which transaction of the same list it reverses
+            // Μία αντιλογιστική συναλλαγή (reversal) δηλώνει ποια συναλλαγή της ίδιας λίστας αντιλογίζει
             f.put("reverses", t.getReverses() == null ? null : transactions.indexOf(t.getReverses()));
             result.add(f);
         }
         return result;
     }
 
-    /** Makes the transactions again. The constructor gives each one to its booking and agency. */
+    /** Ανακατασκευάζει τις συναλλαγές. Ο constructor αποδίδει καθεμία στο booking και στο agency της. */
     static void unMarshalTransactions(List<Map<String, Object>> transactions, Booking booking, Agency agency) {
         List<FinancialTransaction> made = new ArrayList<FinancialTransaction>();
         for (Map<String, Object> f : transactions) {

@@ -1,16 +1,16 @@
 package gr.tuc.tuclines.model.booking;
 
 /**
- * [Lab 6 — Factory] Like {@code lab.tuclines.model.TicketFactory}: the ONLY place of the program
- * that decides which subclass of {@link Ticket} each category gets (FR-BK-09).
+ * [Lab 6 — Factory] Όπως η {@code lab.tuclines.model.TicketFactory}: το ΜΟΝΑΔΙΚΟ σημείο του προγράμματος
+ * που αποφασίζει ποια υποκλάση του {@link Ticket} αντιστοιχεί σε κάθε κατηγορία (FR-BK-09).
  * <p>
- * The client ({@link Booking#confirmPayment}) asks for "a ticket for this passenger / vehicle"
- * and gets a Ticket, without knowing the subclasses. A new category is added only here
- * (and in its new class), like MotoTicket in Step 1c of the lab.
+ * Ο client ({@link Booking#confirmPayment}) ζητά «ένα εισιτήριο για αυτόν τον επιβάτη / όχημα»
+ * και λαμβάνει ένα Ticket, χωρίς να γνωρίζει τις υποκλάσεις. Νέα κατηγορία προστίθεται μόνο εδώ
+ * (και στη νέα της κλάση), όπως το MotoTicket στο Step 1c του εργαστηρίου.
  */
 public class TicketFactory {
 
-    /** E-ticket of a passenger, by accommodation category. */
+    /** E-ticket επιβάτη, ανάλογα με την κατηγορία διαμονής. */
     public static Ticket createTicket(String ticketNumber, Passenger passenger) {
         switch (passenger.getSeatCategory()) {
         case DECK:
@@ -26,7 +26,7 @@ public class TicketFactory {
         }
     }
 
-    /** E-ticket of a vehicle, by vehicle type. */
+    /** E-ticket οχήματος, ανάλογα με τον τύπο οχήματος. */
     public static Ticket createTicket(String ticketNumber, Vehicle vehicle) {
         switch (vehicle.getType()) {
         case CAR:

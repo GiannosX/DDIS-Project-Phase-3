@@ -5,10 +5,10 @@ import java.util.Objects;
 import gr.tuc.tuclines.model.policy.BusinessRules;
 
 /**
- * «entity» Ticket — e-ticket of a passenger or a vehicle (FR-BK-09).
- * [Lab 6 — Factory] Like {@code lab.tuclines.model.Ticket}: every category is a subclass
- * (DeckTicket, SeatTicket, CabinTicket, VehicleTicket, MotoTicket, TruckTicket), and only the
- * {@link TicketFactory} chooses which one. The price comes from the fare table of the route.
+ * «entity» Ticket — e-ticket επιβάτη ή οχήματος (FR-BK-09).
+ * [Lab 6 — Factory] Όπως η {@code lab.tuclines.model.Ticket}: κάθε κατηγορία αποτελεί υποκλάση
+ * (DeckTicket, SeatTicket, CabinTicket, VehicleTicket, MotoTicket, TruckTicket), και μόνο το
+ * {@link TicketFactory} επιλέγει ποια θα δημιουργηθεί. Η τιμή προέρχεται από τον πίνακα ναύλων του δρομολογίου.
  */
 public abstract class Ticket {
 
@@ -18,7 +18,7 @@ public abstract class Ticket {
     private double fee;
     private TicketStatus status = TicketStatus.ISSUED;
 
-    /** Ticket 0..1 — issued for — 0..1 Passenger (or Vehicle, never both). */
+    /** Ticket 0..1 — εκδίδεται για — 0..1 Passenger (ή Vehicle, ποτέ και τα δύο). */
     private final Passenger passenger;
     private final Vehicle vehicle;
 
@@ -34,26 +34,28 @@ public abstract class Ticket {
         this.vehicle = vehicle;
     }
 
-    /** Ticket of a passenger: fare before discounts, the discount, and the fee (BR-01, BR-02). */
+    /** Εισιτήριο επιβάτη: ναύλος πριν τις εκπτώσεις, έκπτωση και τέλος έκδοσης (BR-01, BR-02). */
     protected Ticket(String number, Passenger passenger) {
         this(number, Objects.requireNonNull(passenger, "passenger").baseFare(),
                 BusinessRules.round2(passenger.baseFare() - passenger.calculateFare()),
                 passenger.fee(), passenger, null);
     }
 
-    /** Ticket of a vehicle: no discounts for vehicles (BR-01). */
+    /** Εισιτήριο οχήματος: δεν ισχύουν εκπτώσεις για οχήματα (BR-01). */
     protected Ticket(String number, Vehicle vehicle) {
         this(number, Objects.requireNonNull(vehicle, "vehicle").calculateFare(), 0.0,
                 BusinessRules.TICKET_FEE, null, vehicle);
     }
 
-    /** The name of the category, as printed on the ticket (e.g. "Deck"). */
+    /** Το όνομα της κατηγορίας, όπως εκτυπώνεται στο εισιτήριο (π.χ. "Deck"). */
     public abstract String category();
 
+    /** Υπολογίζει την τελική τιμή του εισιτηρίου (ναύλος - έκπτωση + τέλος). */
     public double finalPrice() {
         return BusinessRules.round2(fare - discount + fee);
     }
 
+    /** Ακυρώνει το εισιτήριο. */
     public void cancel() {
         if (status == TicketStatus.CANCELLED) {
             throw new IllegalStateException("Ticket " + number + " is already cancelled");
@@ -61,6 +63,7 @@ public abstract class Ticket {
         status = TicketStatus.CANCELLED;
     }
 
+    /** Σημειώνει το εισιτήριο ως χρησιμοποιημένο κατά την επιβίβαση. */
     public void markUsed() {
         if (status != TicketStatus.ISSUED) {
             throw new IllegalStateException("Ticket " + number + " is not active");
@@ -69,8 +72,8 @@ public abstract class Ticket {
     }
 
     /**
-     * [Lab 7 — DAO] Called by {@link Booking#restoreTicket}: the amounts as they were when the
-     * ticket was issued. The fares of the route may have changed since then.
+     * [Lab 7 — DAO] Καλείται από την {@link Booking#restoreTicket}: τα ποσά όπως ίσχυαν κατά την
+     * έκδοση του εισιτηρίου. Οι ναύλοι του δρομολογίου ενδέχεται να έχουν αλλάξει έκτοτε.
      */
     void restore(double fare, double discount, double fee, TicketStatus status) {
         this.fare = fare;
@@ -79,6 +82,7 @@ public abstract class Ticket {
         this.status = Objects.requireNonNull(status, "status");
     }
 
+    // Getters εισιτηρίου
     public String getNumber() { return number; }
     public double getFare() { return fare; }
     public double getDiscount() { return discount; }

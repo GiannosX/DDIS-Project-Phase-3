@@ -102,6 +102,14 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
     private final List<String> stepNotes = new ArrayList<>();
     private final List<String> stepLines = new ArrayList<>();
 
+    /**
+     * Αρχικοποιεί το facade, τους επιμέρους controllers και τη μηχανή προσομοίωσης.
+     *
+     * @param notifications   η υπηρεσία ειδοποιήσεων
+     * @param paymentProvider ο πάροχος πληρωμών
+     * @param agencyService   η υπηρεσία επικοινωνίας με τα πρακτορεία
+     * @param weatherService  η υπηρεσία δελτίων καιρού
+     */
     public ControllerFacade(NotificationService notifications, PaymentProvider paymentProvider,
                             AgencyService agencyService, WeatherService weatherService) {
         accounts = new AccountController(dao);
@@ -165,6 +173,7 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
         System.out.println("Data stored up to " + clock.now());
     }
 
+    /** Καταχωρεί διαχειριστή, υπάλληλο ή κωδικό προσφοράς και ελέγχει ύπαρξη πελάτη. */
     public void addAdministrator(Administrator administrator) {
         administrators.add(administrator);
     }
@@ -589,6 +598,7 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
         }
     }
 
+    /** Μορφοποιεί σε κείμενο τις αλλαγές ενός δρομολογίου για το log της προσομοίωσης. */
     private static String describe(SailingChange c) {
         StringBuilder sb = new StringBuilder(c.sailingId()).append(':');
         if (c.before() != c.after()) {
@@ -608,12 +618,14 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
         return sb.toString();
     }
 
+    /** Καταγράφει στο log του βήματος τις κρατήσεις που έληξαν. */
     private void noteExpired(List<Booking> expired) {
         for (Booking b : expired) {
             stepNotes.add("  Λήξη δέσμευσης κράτησης " + b.getCode());
         }
     }
 
+    /** Επεξεργάζεται τα αιτήματα πρακτορείων για το διάστημα του βήματος και σημειώνει τυχόν αποτυχία σύνδεσης. */
     private void processAgencies(LocalDateTime from, LocalDateTime to) {
         for (AgencyResult r : agencies.processStep(from, to)) {
             stepNotes.add("  Αίτημα πρακτορείου " + r.getRequestId() + ": " + r.getStatus()
@@ -682,6 +694,7 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
         }
     }
 
+    /** Εκτελεί check-in ενός εισιτηρίου και αποθηκεύει την κράτηση μέσω DAO. */
     private void checkIn(PortEmployee employee, Booking booking, Ticket ticket) {
         checkIn.checkIn(employee, booking.getSailing(), ticket.getNumber(), clock.now());
         dao.getBookingDAO().storeBooking(booking);

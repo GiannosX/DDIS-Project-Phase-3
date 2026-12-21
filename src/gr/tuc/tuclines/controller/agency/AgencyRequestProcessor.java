@@ -95,6 +95,7 @@ public class AgencyRequestProcessor {
     private final AtomicInteger bookingSequence = new AtomicInteger(1);
     private final Map<String, AtomicInteger> seatCounterBySailing = new HashMap<>();
 
+    /** Προεπιλεγμένος constructor με τα DAO από το {@link DAOFactory}. */
     public AgencyRequestProcessor(AgencyService agencyService) {
         this(agencyService,
              DAOFactory.getDAOFactory().getAgencyDAO(),
@@ -102,6 +103,7 @@ public class AgencyRequestProcessor {
              DAOFactory.getDAOFactory().getBookingDAO());
     }
 
+    /** Δημιουργεί επεξεργαστή αιτημάτων πρακτορείων και συνθέτει την αλυσίδα ελέγχων (CoR). */
     public AgencyRequestProcessor(AgencyService agencyService, AgencyDAO agencyDAO,
                                   SailingDAO sailingDAO, BookingDAO bookingDAO) {
         this.agencyService = Objects.requireNonNull(agencyService, "agencyService");
@@ -121,7 +123,7 @@ public class AgencyRequestProcessor {
     }
 
     // ------------------------------------------------------------------
-    // Contract methods (Role 2 -> Role 3 SimulationEngine)
+    // Μέθοδοι συμβολαίου (Ρόλος 2 -> Ρόλος 3 SimulationEngine)
     // ------------------------------------------------------------------
 
     /**
@@ -138,11 +140,11 @@ public class AgencyRequestProcessor {
         Objects.requireNonNull(from, "from");
         Objects.requireNonNull(to, "to");
 
-        // 1. Retry any pending results or sales events from previous failed steps (NFR-05)
+        // 1. Επανάληψη αποστολής εκκρεμών αποτελεσμάτων ή συμβάντων πωλήσεων από αποτυχημένα βήματα (NFR-05)
         agencyService.flushOutbox();
 
-        // 2. Fetch requests — if an earlier step failed, recover from lastSuccessfulTo.
-        //    On the first call the watermark starts at 'from', so a failed first fetch is retried too.
+        // 2. Ανάκτηση αιτημάτων — αν απέτυχε προηγούμενο βήμα, ανάκτηση από το lastSuccessfulTo.
+        //    Στην πρώτη κλήση το όριο ξεκινά από το 'from', ώστε να ξαναδοκιμαστεί και αποτυχημένη αρχική ανάκτηση.
         if (lastSuccessfulTo == null) {
             lastSuccessfulTo = from;
         }
@@ -157,16 +159,16 @@ public class AgencyRequestProcessor {
             }
             try {
                 fetched.addAll(agencyService.fetchRequests(chunkFrom, chunkTo));
-                lastSuccessfulTo = chunkTo; // Advance watermark ONLY after successful fetch & parse (§7)
+                lastSuccessfulTo = chunkTo; // Προώθηση του watermark ΜΟΝΟ μετά από επιτυχή ανάκτηση & parsing (§7)
             } catch (GatewayException e) {
                 System.err.println("[AgencyRequestProcessor] Failed to fetch requests for ("
                         + chunkFrom + ", " + chunkTo + "]: " + e.getMessage());
-                break; // the rest is fetched in a next step; what was fetched is processed now
+                break; // τα υπόλοιπα θα ανακτηθούν σε επόμενο βήμα· όσα ανακτήθηκαν επεξεργάζονται τώρα
             }
             chunkFrom = chunkTo;
         }
 
-        // 3. Deduplicate already processed requestIds (§1.3)
+        // 3. Αφαίρεση διπλότυπων ήδη επεξεργασμένων requestIds (§1.3)
         List<AgencyRequest> fresh = new ArrayList<>();
         for (AgencyRequest req : fetched) {
             if (req.getRequestId() == null || req.getRequestId().isBlank()) {
@@ -182,11 +184,11 @@ public class AgencyRequestProcessor {
             return new ArrayList<>();
         }
 
-        // 4. Order by active priority policy (FR-ADM-04)
+        // 4. Ταξινόμηση βάσει της ενεργής PriorityPolicy (FR-ADM-04)
         PriorityPolicy policy = activePriorityPolicy();
         List<AgencyRequest> ordered = policy.order(fresh);
 
-        // 5. Process each request safely
+        // 5. Ασφαλής επεξεργασία κάθε αιτήματος
         List<AgencyResult> results = new ArrayList<>(ordered.size());
         for (AgencyRequest req : ordered) {
             AgencyResult res = processSingle(req, to);
@@ -194,7 +196,7 @@ public class AgencyRequestProcessor {
             results.add(res);
         }
 
-        // 6. Submit results (Outbox preserves them if the server fails transiently)
+        // 6. Υποβολή αποτελεσμάτων (το Outbox τα διατηρεί σε παροδική αποτυχία του server)
         try {
             agencyService.submitResults(results);
         } catch (GatewayException e) {
@@ -226,7 +228,7 @@ public class AgencyRequestProcessor {
     }
 
     // ------------------------------------------------------------------
-    // Administration methods (FR-ADM-03, FR-ADM-04)
+    // Μέθοδοι διαχείρισης (FR-ADM-03, FR-ADM-04)
     // ------------------------------------------------------------------
 
     /** Ορίζει το πιστωτικό όριο και την προμήθεια ενός πρακτορείου (FR-ADM-03, BR-06). */
@@ -257,20 +259,23 @@ public class AgencyRequestProcessor {
         this.overridePriorityPolicy = policy;
     }
 
+    /** Επιστρέφει την ενεργή {@link PriorityPolicy} (override ή από {@link OperatingPolicy}). */
     public PriorityPolicy activePriorityPolicy() {
         return overridePriorityPolicy != null
                 ? overridePriorityPolicy
                 : PriorityPolicyFactory.fromOperatingPolicy();
     }
 
+    /** Επιστρέφει το τελευταίο χρονικό σημείο έως το οποίο ολοκληρώθηκε επιτυχώς ανάκτηση αιτημάτων. */
     public LocalDateTime getLastSuccessfulTo() {
         return lastSuccessfulTo;
     }
 
     // ------------------------------------------------------------------
-    // Per-request dispatching & handlers
+    // Δρομολόγηση και handlers ανά αίτημα
     // ------------------------------------------------------------------
 
+    /** Εκτελεί την αλυσίδα ελέγχων και δρομολογεί το αίτημα στον κατάλληλο handler. */
     AgencyResult processSingle(AgencyRequest request, LocalDateTime now) {
         this.currentStepTime = now;
         try {
@@ -347,7 +352,7 @@ public class AgencyRequestProcessor {
         Sailing sailing = booking.getSailing();
         String key = refKey(agency.getCode(), request.getAgencyRef());
 
-        // Build & attach passengers
+        // Δημιουργία και προσθήκη επιβατών
         Map<Integer, Passenger> passengerByIndex = new LinkedHashMap<>();
         Map<String, Cabin> allocatedCabins = new HashMap<>();
         Set<Cabin> usedInThisBooking = new HashSet<>();
@@ -385,7 +390,7 @@ public class AgencyRequestProcessor {
             }
         }
 
-        // Build & attach vehicles
+        // Δημιουργία και προσθήκη οχημάτων
         Map<Integer, Vehicle> vehicleByIndex = new LinkedHashMap<>();
         for (IssueVehicleItem vItem : request.getIssueVehicles()) {
             Passenger driver = passengerByIndex.get(vItem.getDriverIndex());
@@ -394,7 +399,7 @@ public class AgencyRequestProcessor {
             vehicleByIndex.put(vItem.getIndex(), vehicle);
         }
 
-        // Charge first: if the credit is not enough, no ticket is issued (FR-AGN-03)
+        // Χρέωση πρώτα: αν δεν επαρκεί το πιστωτικό όριο, δεν εκδίδεται κανένα εισιτήριο (FR-AGN-03)
         double total = booking.calculateTotal();
         double fareAfterDiscounts = BusinessRules.round2(total - booking.totalFees());
         double commission = agency.calculateCommission(fareAfterDiscounts);
@@ -403,7 +408,7 @@ public class AgencyRequestProcessor {
         if (netAmount > 0 && !agency.charge(netAmount)) {
             throw new IllegalStateException("Insufficient credit limit for " + netAmount + " EUR");
         }
-        // Confirm payment -> issues e-tickets. If it fails, the charge is taken back.
+        // Επιβεβαίωση πληρωμής -> έκδοση e-tickets. Σε αποτυχία, η χρέωση αντιστρέφεται.
         try {
             booking.confirmPayment(now);
         } catch (RuntimeException e) {
@@ -499,12 +504,12 @@ public class AgencyRequestProcessor {
             }
         }
 
-        // Count cabins per SeatCategory
+        // Καταμέτρηση καμπινών ανά SeatCategory
         for (SeatCategory sc : cabinCategories.values()) {
             seatUnits.merge(sc, 1, Integer::sum);
         }
 
-        // Verify requested units fit within reserved + available capacity
+        // Επαλήθευση ότι οι ζητούμενες μονάδες καλύπτονται από κρατημένη + διαθέσιμη χωρητικότητα
         for (Map.Entry<SeatCategory, Integer> e : seatUnits.entrySet()) {
             SeatCategory cat = e.getKey();
             int needed = e.getValue();
@@ -523,7 +528,7 @@ public class AgencyRequestProcessor {
             }
         }
 
-        // Validate vehicles & drivers (BR-03)
+        // Επικύρωση οχημάτων και οδηγών (BR-03)
         Set<Integer> assignedDrivers = new HashSet<>();
         Map<VehicleType, Integer> vehUnits = new EnumMap<>(VehicleType.class);
         for (IssueVehicleItem vItem : request.getIssueVehicles()) {
@@ -567,6 +572,7 @@ public class AgencyRequestProcessor {
 
     // ---- CANCEL (FR-AGN-04) ----
 
+    /** Διαχειρίζεται ολική ή μερική ακύρωση κράτησης πρακτορείου και πιστώνει την επιστροφή. */
     private AgencyResult handleCancel(AgencyRequest request, LocalDateTime now) {
         Agency agency = agencyDAO.loadAgency(request.getAgencyCode());
         Booking booking = agency.findBooking(request.getAgencyRef());
@@ -609,6 +615,7 @@ public class AgencyRequestProcessor {
                 booking.getCode(), netRefund, agency.getBalance(), null);
     }
 
+    /** Εκτελεί μερική ακύρωση επιλεγμένων επιβατών/οχημάτων και υπολογίζει την καθαρή επιστροφή. */
     private double handlePartialCancel(Agency agency, Booking booking, AgencyRequest request, LocalDateTime now) {
         String key = refKey(agency.getCode(), request.getAgencyRef());
         Map<Integer, Passenger> paxMap = issuedPassengersByRef.get(key);
@@ -634,7 +641,7 @@ public class AgencyRequestProcessor {
             cancelVehicles.add(v);
         }
 
-        // BR-03: a driver cannot be cancelled while their vehicle remains active
+        // BR-03: ο οδηγός δεν μπορεί να ακυρωθεί όσο το όχημά του παραμένει ενεργό
         for (Passenger p : cancelPassengers) {
             Vehicle driven = p.getDrivenVehicle();
             if (driven != null && !cancelVehicles.contains(driven)) {
@@ -697,6 +704,7 @@ public class AgencyRequestProcessor {
 
     // ---- SETTLEMENT (FR-AGN-05) ----
 
+    /** Καταχωρεί εκκαθάριση υπολοίπου πρακτορείου (SETTLEMENT) σε EUR. */
     private AgencyResult handleSettlement(AgencyRequest request, LocalDateTime now) {
         Double amount = request.getAmount();
         if (amount == null || amount <= 0) {
@@ -723,14 +731,14 @@ public class AgencyRequestProcessor {
     }
 
     // ------------------------------------------------------------------
-    // Helpers
+    // Βοηθητικές μέθοδοι
     // ------------------------------------------------------------------
 
     /** Το accommodationIndex του επιβάτη είναι η θέση της γραμμής στο RESERVE της κράτησης. */
     private static SeatCategory resolveSeatCategoryForPassenger(PassengerItem pItem, Booking booking) {
         Integer accIdx = pItem.getAccommodationIndex();
         if (accIdx == null) {
-            // Guide §3.2: accommodationIndex is null for infants without a seat
+            // Οδηγός §3.2: το accommodationIndex είναι null για βρέφη χωρίς θέση
             PassengerCategory cat = resolvePassengerCategory(pItem.getDiscountCategory());
             if (!cat.isInfant()) {
                 throw new IllegalArgumentException("Non-infant passenger " + pItem.getIndex()

@@ -16,8 +16,12 @@ import gr.tuc.tuclines.model.fleet.Ship;
 import gr.tuc.tuclines.model.schedule.Route;
 import gr.tuc.tuclines.model.schedule.Sailing;
 
+/**
+ * Κλάση δοκιμών για τη λήψη δελτίων καιρού και την αντικατάσταση προγνώσεων στο {@link SimulationEngine}.
+ */
 public class SimulationWeatherTest {
 
+    /** Εκτελεί έλεγχο λήψης δελτίων μέσω {@link WeatherService} και αντικατάστασης παλαιότερου δελτίου. */
     public static void main(String[] args) throws Exception {
 
         Properties config = new Properties();

@@ -23,14 +23,17 @@ public class AvailabilityCheck extends BaseCheck {
     private final SailingDAO sailingDAO;
     private String lastFailMessage = "Insufficient availability";
 
+    /** Προεπιλεγμένος constructor με {@link SailingDAO} από το {@link DAOFactory}. */
     public AvailabilityCheck() {
         this(DAOFactory.getDAOFactory().getSailingDAO());
     }
 
+    /** Δημιουργεί έλεγχο διαθεσιμότητας με ρητό {@link SailingDAO}. */
     public AvailabilityCheck(SailingDAO sailingDAO) {
         this.sailingDAO = sailingDAO;
     }
 
+    /** Ελέγχει τη διαθεσιμότητα θέσεων, καμπινών και χώρων οχημάτων για αιτήματα RESERVE. */
     @Override
     protected boolean apply(AgencyRequest request) {
         if (request.getType() != Type.RESERVE) {

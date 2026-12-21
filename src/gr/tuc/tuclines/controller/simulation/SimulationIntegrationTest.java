@@ -12,8 +12,12 @@ import gr.tuc.tuclines.model.schedule.Sailing;
 import gr.tuc.tuclines.model.schedule.SailingStatus;
 import gr.tuc.tuclines.model.weather.WeatherReport;
 
+/**
+ * Κλάση δοκιμών ολοκλήρωσης του {@link SimulationEngine} με απαγορευτικό απόπλου και check-in.
+ */
 public class SimulationIntegrationTest {
 
+    /** Εκτελεί σενάριο πλήρους κύκλου ζωής δρομολογίου με καθυστέρηση λόγω καιρού και αποκατάσταση κατάστασης. */
     public static void main(String[] args) {
 
         LocalDateTime departure =

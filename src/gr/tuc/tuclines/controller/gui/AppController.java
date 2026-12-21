@@ -19,15 +19,26 @@ import gr.tuc.tuclines.view.customer.LoginView;
  */
 public class AppController extends WindowAdapter implements ActionListener {
 
+    /** Διαθέσιμοι ρόλοι χρήστη για τη σύνδεση στην εφαρμογή. */
     private enum Role { CUSTOMER, EMPLOYEE, ADMIN }
 
+    /** Κύριο παράθυρο GUI. */
     private final MainFrame view;
+    /** Facade προς τη λογική της εφαρμογής. */
     private final TucLinesFacade facade;
+    /** Επιμέρους controllers για τις οθόνες κάθε ρόλου. */
     private final CustomerController customerCtrl;
     private final EmployeeController employeeCtrl;
     private final AdminController adminCtrl;
     private Role loginRole = Role.CUSTOMER;
 
+    /**
+     * Δημιουργεί τον κεντρικό controller του GUI και αρχικοποιεί τους controllers των ρόλων.
+     *
+     * @param view          το κεντρικό παράθυρο
+     * @param facade        η πρόσοψη ({@link TucLinesFacade}) προς το σύστημα
+     * @param notifications η υπηρεσία ειδοποιήσεων
+     */
     public AppController(MainFrame view, TucLinesFacade facade, NotificationService notifications) {
         this.view = view;
         this.facade = facade;
@@ -41,10 +52,12 @@ public class AppController extends WindowAdapter implements ActionListener {
         view.showScreen(MainFrame.WELCOME);
     }
 
+    /** Εμφανίζει στην αρχική οθόνη τα στοιχεία δοκιμαστικών λογαριασμών. */
     public void setDemoHint(String text) {
         view.setDemoHint(text);
     }
 
+    /** Δρομολογεί τα κεντρικά συμβάντα πλοήγησης, σύνδεσης και αποσύνδεσης. */
     @Override
     public void actionPerformed(ActionEvent e) {
         try {
@@ -88,6 +101,7 @@ public class AppController extends WindowAdapter implements ActionListener {
         }
     }
 
+    /** Προετοιμάζει και εμφανίζει την οθόνη σύνδεσης για τον επιλεγμένο ρόλο. */
     private void openLogin(Role role, String title) {
         loginRole = role;
         LoginView login = view.getLoginView();
@@ -97,6 +111,7 @@ public class AppController extends WindowAdapter implements ActionListener {
         view.showScreen(MainFrame.LOGIN);
     }
 
+    /** Πραγματοποιεί την αυθεντικοποίηση και μεταβαίνει στην οθόνη του αντίστοιχου ρόλου. */
     private void login() {
         LoginView login = view.getLoginView();
         if (login.getEmail().isEmpty() || login.getPassword().isEmpty()) {
@@ -126,6 +141,7 @@ public class AppController extends WindowAdapter implements ActionListener {
         login.clear();
     }
 
+    /** Αποσυνδέει τον τρέχοντα χρήστη, σταματά τους controllers και επιστρέφει στην αρχική οθόνη. */
     private void logout() {
         customerCtrl.stop();
         employeeCtrl.stop();
@@ -135,6 +151,7 @@ public class AppController extends WindowAdapter implements ActionListener {
         view.showScreen(MainFrame.WELCOME);
     }
 
+    /** Διαχειρίζεται το κλείσιμο του παραθύρου: σταματά την προσομοίωση και αποθηκεύει τα δεδομένα. */
     @Override
     public void windowClosing(WindowEvent event) {
         System.out.println("Exit Window Application");

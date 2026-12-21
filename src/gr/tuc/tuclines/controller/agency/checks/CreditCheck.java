@@ -20,15 +20,18 @@ public class CreditCheck extends BaseCheck {
     private final Function<AgencyRequest, Double> netAmountEstimator;
     private String lastFailMessage = "Insufficient credit limit";
 
+    /** Προεπιλεγμένος constructor με {@link AgencyDAO} από το {@link DAOFactory}. */
     public CreditCheck() {
         this(DAOFactory.getDAOFactory().getAgencyDAO(), null);
     }
 
+    /** Δημιουργεί έλεγχο πιστωτικού ορίου με ρητό {@link AgencyDAO} και προαιρετικό estimator καθαρού ποσού. */
     public CreditCheck(AgencyDAO agencyDAO, Function<AgencyRequest, Double> netAmountEstimator) {
         this.agencyDAO = agencyDAO;
         this.netAmountEstimator = netAmountEstimator;
     }
 
+    /** Επαληθεύει ότι το διαθέσιμο πιστωτικό όριο καλύπτει το καθαρό ποσό ενός αιτήματος ISSUE. */
     @Override
     protected boolean apply(AgencyRequest request) {
         if (request.getType() != Type.ISSUE) {

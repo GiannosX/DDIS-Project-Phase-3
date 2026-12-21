@@ -11,24 +11,26 @@ import gr.tuc.tuclines.model.notification.Notification;
 import gr.tuc.tuclines.model.policy.BusinessRules;
 
 /**
- * «entity» Agency — travel agency (PRAKTOREIA.DAT, BR-06).
- * The balance is what the agency currently owes the company.
+ * «entity» Agency — ταξιδιωτικό πρακτορείο (PRAKTOREIA.DAT, BR-06).
+ * Το balance αντιπροσωπεύει το ποσό που οφείλει επί του παρόντος το πρακτορείο στην εταιρεία.
  */
 public class Agency {
 
-    /** ADDITION (not in the diagram): agencyCode, e.g. "AEGH". It is in every request of the Agency Service. */
+    /** ΠΡΟΣΘΗΚΗ (εκτός διαγράμματος): agencyCode, π.χ. "AEGH". Υπάρχει σε κάθε request του Agency Service. */
     private final String code;
     private String name;
     private double commissionRate;
     private double creditLimit;
     private double balance;
 
-    /** Agency 0..1 — makes — 0..* Booking */
+    /** Agency 0..1 — πραγματοποιεί — 0..* Booking */
     private final List<Booking> bookings = new ArrayList<>();
-    /** Agency 0..1 — receives — 0..* Notification */
+    /** Agency 0..1 — λαμβάνει — 0..* Notification */
     private final List<Notification> notifications = new ArrayList<>();
-    /** Agency 0..1 — concerns — 0..* FinancialTransaction */
+    /** Agency 0..1 — αφορά — 0..* FinancialTransaction */
     private final List<FinancialTransaction> transactions = new ArrayList<>();
+
+    /** Constructor του πρακτορείου με αρχικοποίηση στοιχείων και ορίων πίστωσης. */
 
     public Agency(String code, String name, double commissionRate, double creditLimit, double balance) {
         this.code = Objects.requireNonNull(code, "code");
@@ -38,14 +40,14 @@ public class Agency {
         this.balance = balance;
     }
 
-    /** How much more the agency can be charged. */
+    /** Υπολογίζει πόσο επιπλέον ποσό μπορεί να χρεωθεί το πρακτορείο (διαθέσιμη πίστωση). */
     public double availableCredit() {
         return BusinessRules.round2(creditLimit - balance);
     }
 
     /**
-     * Charges the net amount when a ticket is issued (FR-AGN-03).
-     * @return false if it exceeds the available credit (the balance does not change)
+     * Χρεώνει το καθαρό ποσό (net amount) κατά την έκδοση εισιτηρίου (FR-AGN-03).
+     * @return false αν υπερβαίνει τη διαθέσιμη πίστωση (το balance δεν μεταβάλλεται)
      */
     public boolean charge(double netAmount) {
         if (netAmount <= 0) {
@@ -58,7 +60,7 @@ public class Agency {
         return true;
     }
 
-    /** Settlement (SETTLEMENT) or credit from a cancellation: lowers the debt (FR-AGN-05). */
+    /** Εκκαθάριση (SETTLEMENT) ή πίστωση από ακύρωση: μειώνει την οφειλή (FR-AGN-05). */
     public void credit(double amount) {
         if (amount <= 0) {
             throw new IllegalArgumentException("The credit amount must be positive");
@@ -66,12 +68,12 @@ public class Agency {
         balance = BusinessRules.round2(balance - amount);
     }
 
-    /** Commission on the amount after discounts (BR-06). */
+    /** Υπολογίζει την προμήθεια επί του ποσού μετά τις εκπτώσεις (BR-06). */
     public double calculateCommission(double amountAfterDiscounts) {
         return BusinessRules.round2(amountAfterDiscounts * commissionRate);
     }
 
-    /** Called by the Booking constructor. */
+    /** Καλείται από τον constructor της {@link Booking}. */
     public void addBooking(Booking booking) {
         if (booking.getAgency() != this) {
             throw new IllegalArgumentException("The booking belongs to another agency");
@@ -81,17 +83,19 @@ public class Agency {
         }
     }
 
-    /** Called by {@link Booking#discard()}. */
+    /** Καλείται από τη μέθοδο {@link Booking#discard()}. */
     public void removeBooking(Booking booking) {
         bookings.remove(booking);
     }
 
+    /** Προσθέτει ειδοποίηση στη λίστα ειδοποιήσεων του πρακτορείου. */
     public void addNotification(Notification notification) {
         if (!notifications.contains(notification)) {
             notifications.add(notification);
         }
     }
 
+    /** Προσθέτει οικονομική συναλλαγή που αφορά το πρακτορείο. */
     public void addTransaction(FinancialTransaction transaction) {
         if (transaction.getAgency() != this) {
             throw new IllegalArgumentException("The transaction concerns another agency");
@@ -101,11 +105,12 @@ public class Agency {
         }
     }
 
-    /** The booking with this agencyRef of the agency, or null. */
+    /** Επιστρέφει την κράτηση του πρακτορείου με το συγκεκριμένο agencyRef, ή null αν δεν υπάρχει. */
     public Booking findBooking(String agencyRef) {
         return bookings.stream().filter(b -> agencyRef.equals(b.getAgencyRef())).findFirst().orElse(null);
     }
 
+    /** Ορίζει το ποσοστό προμήθειας (0–1) με έλεγχο εγκυρότητας. */
     public final void setCommissionRate(double commissionRate) {
         if (commissionRate < 0 || commissionRate > 1) {
             throw new IllegalArgumentException("The commission is a rate 0-1 (e.g. 0.08)");
@@ -113,6 +118,7 @@ public class Agency {
         this.commissionRate = commissionRate;
     }
 
+    /** Ορίζει το πιστωτικό όριο εντός των επιτρεπτών ορίων (BR-06). */
     public final void setCreditLimit(double creditLimit) {
         if (creditLimit < BusinessRules.MIN_AGENCY_CREDIT_LIMIT || creditLimit > BusinessRules.MAX_AGENCY_CREDIT_LIMIT) {
             throw new IllegalArgumentException("The credit limit is 5,000-20,000 EUR (BR-06)");
@@ -120,6 +126,7 @@ public class Agency {
         this.creditLimit = creditLimit;
     }
 
+    // Getters, setters και συλλογές του πρακτορείου
     public String getCode() { return code; }
     public String getName() { return name; }
     public void setName(String name) { this.name = Objects.requireNonNull(name); }

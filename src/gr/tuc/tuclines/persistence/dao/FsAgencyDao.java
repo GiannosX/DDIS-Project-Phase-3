@@ -9,13 +9,16 @@ import gr.tuc.tuclines.model.agency.Agency;
 import gr.tuc.tuclines.model.finance.FinancialTransaction;
 
 /**
- * [Lab 7 — DAO] File implementation, like {@code FsRecipeDao}: an agency, its balance, the message
- * history and the settlements. The transactions of a booking are in the file of the booking.
+ * [Lab 7 — DAO] Υλοποίηση αρχείων, όπως η {@code FsRecipeDao}: αποθηκεύει ένα πρακτορείο,
+ * το υπόλοιπό του, το ιστορικό μηνυμάτων και τις εκκαθαρίσεις (SETTLEMENT). Οι συναλλαγές κάθε
+ * κράτησης αποθηκεύονται στο αρχείο της ίδιας της κράτησης.
  */
 public class FsAgencyDao extends FsDao<Agency> implements AgencyDAO {
 
+    /** DAO δρομολογίων για τη σύνδεση των ειδοποιήσεων κατά τη φόρτωση. */
     private final SailingDAO sailingDAO;
 
+    /** Δημιουργεί το DAO πρακτορείων με τον φάκελο αποθήκευσης και το {@link SailingDAO}. */
     public FsAgencyDao(FsFolder<Agency> folder, SailingDAO sailingDAO) {
         super(folder);
         this.sailingDAO = sailingDAO;
@@ -59,6 +62,7 @@ public class FsAgencyDao extends FsDao<Agency> implements AgencyDAO {
         f.put("commissionRate", a.getCommissionRate());
         f.put("creditLimit", a.getCreditLimit());
         f.put("balance", a.getBalance());
+        // Αποθηκεύονται μόνο οι εκκαθαρίσεις (όσες συναλλαγές δεν συνδέονται με συγκεκριμένο booking)
         List<FinancialTransaction> settlements = new ArrayList<FinancialTransaction>();
         for (FinancialTransaction t : a.getTransactions()) {
             if (t.getBooking() == null) {

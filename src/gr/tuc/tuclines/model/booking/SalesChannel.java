@@ -1,11 +1,11 @@
 package gr.tuc.tuclines.model.booking;
 
 /**
- * Sales channel. For postSalesEvents the guide shows the value "WEB".
- * Check the exact value for the ticket office in the /docs of the server.
+ * Κανάλι πώλησης. Για το postSalesEvents ο οδηγός αναφέρει την τιμή "WEB".
+ * Ελέγξτε την ακριβή τιμή για το εκδοτήριο στα /docs του εξυπηρετητή.
  */
 public enum SalesChannel {
-    WEB,             // web site
-    BOOKING_OFFICE,  // ticket office
-    AGENCY           // agency (not declared in postSalesEvents)
+    WEB,             // ιστότοπος
+    BOOKING_OFFICE,  // εκδοτήριο εισιτηρίων
+    AGENCY           // πρακτορείο (δεν δηλώνεται στο postSalesEvents)
 }

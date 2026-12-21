@@ -15,26 +15,28 @@ import gr.tuc.tuclines.persistence.dao.CustomerDAO;
 import gr.tuc.tuclines.persistence.dao.DAOFactory;
 
 /**
- * [Lab 7 — DAO + Abstract Factory] Demo: counterpart of {@code lab.af.dao.demo.Demo}.
+ * [Lab 7 — DAO + Abstract Factory] Demo: αντίστοιχο της {@code lab.af.dao.demo.Demo}.
  * <p>
- * Like the lab, every call creates a new factory and a new DAO. The main check is therefore that a
- * new factory and a new DAO see what the previous one stored, just as a new {@code FsRecipeDao}
- * sees the files in the {@code recipes} folder.
- * Exits with code 1 if any check fails.
+ * Όπως στο εργαστήριο, κάθε κλήση δημιουργεί ένα νέο factory και ένα νέο DAO. Ο κύριος έλεγχος
+ * είναι επομένως ότι ένα νέο factory και ένα νέο DAO βλέπουν ό,τι αποθήκευσε το προηγούμενο,
+ * ακριβώς όπως ένα νέο {@code FsRecipeDao} βλέπει τα αρχεία στον φάκελο {@code recipes}.
+ * Τερματίζει με κωδικό 1 αν αποτύχει οποιοσδήποτε έλεγχος.
  */
 public class Demo {
 
+    /** Μετρητής αποτυχημένων ελέγχων. */
     private static int failures = 0;
 
+    /** Εκτελεί το demo επαλήθευσης των DAOs και του Abstract Factory. */
     public static void main(String[] args) {
         try {
-            // as in RecipeManager: factory from getDAOFactory(), DAO from the factory
+            // Όπως στο RecipeManager: λήψη factory από getDAOFactory() και DAO από το factory
             DAOFactory daoFactory = DAOFactory.getDAOFactory();
             AgencyDAO agencyDAO = daoFactory.getAgencyDAO();
             agencyDAO.storeAgency(new Agency("AEGH", "Test agency A", 0.08, 10_000, 0));
             agencyDAO.storeAgency(new Agency("KYDT", "Test agency B", 0.10, 20_000, 0));
 
-            // new factory and new DAO, as on every call in the lab
+            // Νέο factory και νέο DAO, όπως σε κάθε κλήση στο εργαστήριο
             DAOFactory otherFactory = DAOFactory.getDAOFactory();
             AgencyDAO otherDAO = otherFactory.getAgencyDAO();
 
@@ -68,7 +70,7 @@ public class Demo {
                     DAOFactory.getDAOFactory().getBookingDAO().loadBookings().isEmpty()
                             && DAOFactory.getDAOFactory().getSailingDAO().loadSailings().isEmpty());
 
-            // Port, Ship, Route, SailingTemplate: store through one factory, load through a new one
+            // Port, Ship, Route, SailingTemplate: αποθήκευση μέσω ενός factory, φόρτωση μέσω νέου
             Port chq = new Port("CHQ", "Chania");
             Port pir = new Port("PIR", "Piraeus");
             Ship kyd = new Ship("KYD", "Test ship", 1200, 350, 200, 50, 20, 0);
@@ -102,6 +104,7 @@ public class Demo {
         }
     }
 
+    /** Εκτυπώνει το αποτέλεσμα ενός ελέγχου και αυξάνει τον μετρητή αποτυχιών αν αποτύχει. */
     private static void check(String description, boolean ok) {
         System.out.println((ok ? "OK    " : "FAIL  ") + description);
         if (!ok) {

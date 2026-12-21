@@ -14,19 +14,19 @@ import gr.tuc.tuclines.model.schedule.SailingTemplate;
 import gr.tuc.tuclines.model.users.Customer;
 
 /**
- * [Lab 7 — Abstract Factory] ConcreteFactory: counterpart of {@code lab.af.dao.dao.FsDAOFactory}.
+ * [Lab 7 — Abstract Factory] ConcreteFactory: αντίστοιχο της {@code lab.af.dao.dao.FsDAOFactory}.
  * <p>
- * {@code FsDAOFactory} keeps the location of the data in a {@code static final} field
- * ({@code recipsFolder = "recipes"}) and passes it to every new {@code FsRecipeDao}. Here the
- * {@code Map}s play that role: they are the DataSource of slide 13, and every {@code getXxxDAO()}
- * creates a new DAO on top of them.
+ * Η {@code FsDAOFactory} διατηρεί τη θέση των δεδομένων σε ένα πεδίο {@code static final}
+ * ({@code recipsFolder = "recipes"}) και το περνά σε κάθε νέο {@code FsRecipeDao}. Εδώ τα
+ * {@code Map}s παίζουν αυτόν τον ρόλο: αποτελούν το DataSource, και κάθε {@code getXxxDAO()}
+ * δημιουργεί ένα νέο DAO πάνω σε αυτά.
  */
 public class InMemoryDAOFactory extends DAOFactory {
 
-    // [Lab 7 — DAO] DataSource, like FsDAOFactory's recipsFolder.
-    // [Out of scope] The "recipes" folder stays on disk no matter how many new FsDAOFactory() are created.
-    // In memory only static keeps the data; otherwise every getDAOFactory() would see empty data
-    // (contract: "DAOFactory filled after LegacyImporter").
+    // [Lab 7 — DAO] DataSource, όπως το recipsFolder της FsDAOFactory.
+    // Ο φάκελος "recipes" παραμένει στον δίσκο ανεξάρτητα από το πόσα new FsDAOFactory() δημιουργούνται.
+    // Στη μνήμη μόνο το static διατηρεί τα δεδομένα· αλλιώς κάθε getDAOFactory() θα έβλεπε κενά δεδομένα
+    // (σύμβαση: "DAOFactory filled after LegacyImporter").
     private static final Map<String, Agency> agencyStore = new LinkedHashMap<String, Agency>();
     private static final Map<String, Booking> bookingStore = new LinkedHashMap<String, Booking>();
     private static final Map<String, Customer> customerStore = new LinkedHashMap<String, Customer>();
@@ -36,6 +36,8 @@ public class InMemoryDAOFactory extends DAOFactory {
     private static final Map<String, Route> routeStore = new LinkedHashMap<String, Route>();
     private static final Map<String, SailingTemplate> sailingTemplateStore = new LinkedHashMap<String, SailingTemplate>();
     private static final Map<String, SystemSettings> settingsStore = new LinkedHashMap<String, SystemSettings>();
+
+    // Δημιουργία των επιμέρους in-memory DAOs πάνω στα κοινά stores
 
     @Override
     public AgencyDAO getAgencyDAO() {
@@ -82,6 +84,7 @@ public class InMemoryDAOFactory extends DAOFactory {
         return new InMemorySettingsDao(settingsStore);
     }
 
+    /** Καθαρίζει όλα τα in-memory stores. */
     @Override
     public void clear() {
         agencyStore.clear();

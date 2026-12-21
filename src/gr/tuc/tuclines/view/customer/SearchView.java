@@ -48,6 +48,7 @@ public class SearchView extends JPanel {
     DefaultTableModel tableModel;
     private final List<Sailing> shown = new ArrayList<>();
 
+    /** Δημιουργεί την οθόνη αναζήτησης δρομολογίων και επιλογής αποτελέσματος. */
     public SearchView() {
         setLayout(new BorderLayout(8, 8));
         setBorder(new EmptyBorder(10, 10, 10, 10));
@@ -91,6 +92,7 @@ public class SearchView extends JPanel {
         add(bottom, BorderLayout.SOUTH);
     }
 
+    /** Γεμίζει τις λίστες λιμένων αναχώρησης και άφιξης. */
     public void setPorts(List<Port> ports) {
         fromPort.removeAllItems();
         toPort.removeAllItems();
@@ -103,6 +105,7 @@ public class SearchView extends JPanel {
         }
     }
 
+    // Getters / setters κριτηρίων αναζήτησης
     public Port getFromPort() {
         return (Port) fromPort.getSelectedItem();
     }
@@ -126,6 +129,7 @@ public class SearchView extends JPanel {
         status.setText(searching ? "Αναζήτηση..." : " ");
     }
 
+    /** Εμφανίζει τα διαθέσιμα δρομολόγια στον πίνακα αποτελεσμάτων. */
     public void showSailings(List<Sailing> sailings) {
         shown.clear();
         shown.addAll(sailings);
@@ -169,6 +173,7 @@ public class SearchView extends JPanel {
         return row < 0 ? null : shown.get(row);
     }
 
+    /** Συνδέει παρατηρητή στα κουμπιά αναζήτησης και επιλογής δρομολογίου. */
     public void addButtonObserver(ActionListener listener) {
         searchButton.addActionListener(listener);
         selectButton.addActionListener(listener);

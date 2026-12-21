@@ -28,6 +28,7 @@ public class PolicyView extends JPanel {
     JComboBox<String> priority;
     JButton saveButton, reloadButton;
 
+    /** Δημιουργεί την οθόνη διαμόρφωσης πολιτικής λειτουργίας. */
     public PolicyView() {
         setLayout(new BorderLayout(8, 8));
         setBorder(new EmptyBorder(10, 60, 10, 60));
@@ -69,10 +70,12 @@ public class PolicyView extends JPanel {
         add(center, BorderLayout.CENTER);
     }
 
+    /** Γεμίζει τις διαθέσιμες στρατηγικές προτεραιότητας πρακτορείων. */
     public void setPolicies(List<String> names) {
         priority.setModel(new DefaultComboBoxModel<>(names.toArray(new String[0])));
     }
 
+    /** Προβάλλει τις τρέχουσες τιμές της {@link OperatingPolicy} στα πεδία της φόρμας. */
     public void showPolicy(OperatingPolicy p) {
         cancelDelay.setValue(p.getCancelDelayLimit());
         freeCancelDelay.setValue(p.getFreeCancelDelayLimit());
@@ -81,6 +84,7 @@ public class PolicyView extends JPanel {
         priority.setSelectedItem(p.getAgencyPriority());
     }
 
+    // Getters ρυθμίσεων πολιτικής
     public int getCancelDelayLimit() {
         return (Integer) cancelDelay.getValue();
     }
@@ -101,6 +105,7 @@ public class PolicyView extends JPanel {
         return (String) priority.getSelectedItem();
     }
 
+    /** Συνδέει παρατηρητή στα κουμπιά αποθήκευσης και επαναφοράς πολιτικής. */
     public void addButtonObserver(ActionListener listener) {
         saveButton.addActionListener(listener);
         reloadButton.addActionListener(listener);

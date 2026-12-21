@@ -8,15 +8,16 @@ import java.util.Objects;
 
 import gr.tuc.tuclines.model.weather.WeatherReport;
 
-/** «entity» Port — port (LIMENES.DAT). The code is used by all the services. */
+/** «entity» Port — λιμάνι (LIMENES.DAT). Ο κωδικός του χρησιμοποιείται από όλες τις υπηρεσίες. */
 public class Port {
 
     private final String code;
     private String name;
 
-    /** Port 1 — concerns — 0..* WeatherReport */
+    /** Συσχέτιση: Port 1 — αφορά — 0..* WeatherReport */
     private final List<WeatherReport> weatherReports = new ArrayList<>();
 
+    /** Δημιουργεί λιμάνι με υποχρεωτικό κωδικό και όνομα. */
     public Port(String code, String name) {
         if (code == null || code.isBlank()) {
             throw new IllegalArgumentException("A port code is required");
@@ -25,12 +26,12 @@ public class Port {
         this.name = Objects.requireNonNull(name, "name");
     }
 
-    /** Is there an active sailing ban at time {@code at}? (BR-05) */
+    /** Ελέγχει αν υπάρχει ενεργό απαγορευτικό απόπλου τη χρονική στιγμή {@code at} (BR-05). */
     public boolean hasSailingBan(LocalDateTime at) {
         return weatherReports.stream().anyMatch(r -> r.isBanActiveAt(at));
     }
 
-    /** The ban that is valid at time {@code at} and ends last, or null. */
+    /** Επιστρέφει τη λήξη του απαγορευτικού που ισχύει τη στιγμή {@code at} και λήγει τελευταίο, ή null. */
     public LocalDateTime sailingBanEndsAt(LocalDateTime at) {
         return weatherReports.stream()
                 .filter(r -> r.isBanActiveAt(at))
@@ -39,7 +40,7 @@ public class Port {
                 .orElse(null);
     }
 
-    /** The highest wind forecast valid at time {@code at}, or -1. */
+    /** Επιστρέφει την υψηλότερη πρόγνωση ανέμου (σε Bf) που ισχύει τη στιγμή {@code at}, ή -1. */
     public int maxForecastBf(LocalDateTime at) {
         return weatherReports.stream()
                 .filter(r -> !r.isSailingBan() && r.isValidAt(at))
@@ -48,7 +49,7 @@ public class Port {
                 .orElse(-1);
     }
 
-    /** Adds a bulletin. If the same bulletinId already exists, it is ignored. */
+    /** Προσθέτει ένα δελτίο καιρού. Αν υπάρχει ήδη το ίδιο bulletinId, αγνοείται. */
     public boolean addWeatherReport(WeatherReport report) {
         if (report.getPort() != this) {
             throw new IllegalArgumentException("The bulletin concerns another port");
@@ -61,11 +62,12 @@ public class Port {
         return true;
     }
 
-    /** For supersedes: the new bulletin replaces the old one. */
+    /** Για αντικατάσταση (supersedes): το νέο δελτίο αντικαθιστά το παλαιότερο. */
     public boolean removeWeatherReport(String bulletinId) {
         return weatherReports.removeIf(r -> r.getBulletinId().equals(bulletinId));
     }
 
+    // Getters και setters
     public String getCode() { return code; }
     public String getName() { return name; }
     public void setName(String name) { this.name = Objects.requireNonNull(name); }

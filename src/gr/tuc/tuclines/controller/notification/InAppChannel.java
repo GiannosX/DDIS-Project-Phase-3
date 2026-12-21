@@ -8,6 +8,7 @@ import gr.tuc.tuclines.model.notification.Notification;
  */
 public class InAppChannel implements ChannelSender {
 
+    /** Καταγράφει την ειδοποίηση εντός της εφαρμογής (IN_APP). */
     @Override
     public void send(Notification notification) {
         System.out.println("[IN-APP] " + notification.getType() + ": " + notification.getText());

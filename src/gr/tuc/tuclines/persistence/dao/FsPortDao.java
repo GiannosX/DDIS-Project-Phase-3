@@ -8,9 +8,10 @@ import java.util.Map;
 import gr.tuc.tuclines.model.fleet.Port;
 import gr.tuc.tuclines.model.weather.WeatherReport;
 
-/** [Lab 7 — DAO] File implementation, like {@code FsRecipeDao}: a port and its weather bulletins. */
+/** [Lab 7 — DAO] Υλοποίηση αρχείων, όπως η {@code FsRecipeDao}: ένας λιμένας και τα δελτία καιρού του. */
 public class FsPortDao extends FsDao<Port> implements PortDAO {
 
+    /** Δημιουργεί το DAO λιμένων με τον δοθέντα φάκελο αποθήκευσης. */
     public FsPortDao(FsFolder<Port> folder) {
         super(folder);
     }

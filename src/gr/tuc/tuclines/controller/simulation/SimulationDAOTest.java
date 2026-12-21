@@ -17,8 +17,12 @@ import gr.tuc.tuclines.persistence.dao.DAOFactory;
 import gr.tuc.tuclines.persistence.dao.SailingDAO;
 import gr.tuc.tuclines.persistence.dao.PortDAO;
 
+/**
+ * Κλάση δοκιμών για τη συνεργασία της προσομοίωσης ({@link SimulationEngine}) με τα DAOs και τον καιρό.
+ */
 public class SimulationDAOTest {
 
+    /** Εκτελεί το σενάριο φόρτωσης/αποθήκευσης δρομολογίων και δελτίων καιρού μέσω DAOs. */
     public static void main(String[] args) throws Exception {
 
         Properties config = new Properties();

@@ -49,6 +49,7 @@ public class PaymentController {
         }, DAOFactory.getDAOFactory(), null, null);
     }
 
+    /** Αρχικοποιεί τον controller με τις εξαρτήσεις παρόχου πληρωμών, DAOFactory και υπηρεσιών. */
     public PaymentController(PaymentProvider paymentProvider, DAOFactory daoFactory,
                              AgencyService agencyService, NotificationService notificationService) {
         this.paymentProvider = Objects.requireNonNull(paymentProvider, "paymentProvider");
@@ -64,6 +65,7 @@ public class PaymentController {
         return pay(booking, method, LocalDateTime.now());
     }
 
+    /** Πληρωμή κράτησης πελάτη στη συγκεκριμένη χρονική στιγμή {@code now} (FR-PAY-01, FR-BK-09). */
     public boolean pay(Booking booking, PaymentMethod method, LocalDateTime now) {
         Objects.requireNonNull(booking, "booking");
         Objects.requireNonNull(method, "method");

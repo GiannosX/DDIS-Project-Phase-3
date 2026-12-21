@@ -38,11 +38,15 @@ import gr.tuc.tuclines.persistence.dao.DAOFactory;
  */
 public class NotificationService {
 
+    /** Μορφοποιητής ημερομηνίας/ώρας για τα κείμενα ειδοποιήσεων. */
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
+    /** Αντιστοίχιση καναλιού ειδοποίησης με το αντίστοιχο Strategy αποστολής. */
     private final Map<NotificationChannel, ChannelSender> senders = new EnumMap<>(NotificationChannel.class);
+    /** Εγγεγραμμένοι observers για κάθε ειδοποίηση που αποστέλλεται. */
     private final List<Consumer<Notification>> listeners = new ArrayList<>();
 
+    /** Αρχικοποιεί την υπηρεσία καταχωρώντας τα προεπιλεγμένα κανάλια (SMS, EMAIL, IN_APP). */
     public NotificationService() {
         register(NotificationChannel.SMS, new SmsChannel());
         register(NotificationChannel.EMAIL, new EmailChannel());
@@ -54,6 +58,7 @@ public class NotificationService {
         senders.put(Objects.requireNonNull(channel), Objects.requireNonNull(sender));
     }
 
+    /** Εγγράφει listener (Observer) που ειδοποιείται μετά από κάθε αποστολή. */
     public synchronized void addListener(Consumer<Notification> listener) {
         listeners.add(Objects.requireNonNull(listener));
     }
@@ -142,16 +147,19 @@ public class NotificationService {
         }
     }
 
+    /** Επιστρέφει το κείμενο δικαιωμάτων επιβάτη σε περίπτωση καθυστέρησης. */
     private static String delayRights(OperatingPolicy policy) {
         return "Δικαιώματα επιβάτη: για καθυστέρηση ≥ " + policy.getFreeCancelDelayLimit()
                 + "' μπορείτε να ακυρώσετε με επιστροφή 100% του ναύλου και του τέλους.";
     }
 
+    /** Μορφοποιεί σύντομη περιγραφή δρομολογίου (ID, λιμάνια, προγραμματισμένη ώρα). */
     private static String describe(Sailing s) {
         return s.getId() + " " + s.getRoute().getDeparturePort().getName() + " → "
                 + s.getRoute().getArrivalPort().getName() + " (" + s.getScheduledDeparture().format(FMT) + ")";
     }
 
+    /** Αποστέλλει την ειδοποίηση, ενημερώνει το DAO ιστορικό και ειδοποιεί τους listeners. */
     private void dispatch(Notification n) {
         ChannelSender sender = senders.get(n.getChannel());
         if (sender == null) {

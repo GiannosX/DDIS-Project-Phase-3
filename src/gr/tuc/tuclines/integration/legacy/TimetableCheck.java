@@ -15,12 +15,13 @@ import gr.tuc.tuclines.persistence.dao.DAOFactory;
 import gr.tuc.tuclines.persistence.dao.SailingDAO;
 
 /**
- * [Out of scope] Step 5: checks that the sailings made by LegacyImporter match the server's
- * timetable, gateway.getTimetable(null, null) (ReadMe §3.1, team milestone 2).
- * Run it from the project root. It needs the network and the team key in config/app.properties.
+ * [Εκτός πεδίου (out of scope)] Βήμα 5: ελέγχει ότι τα δρομολόγια (sailings) που δημιουργήθηκαν από το LegacyImporter
+ * συμφωνούν με το timetable του διακομιστή, gateway.getTimetable(null, null) (ReadMe §3.1, team milestone 2).
+ * Εκτελείται από το root του project. Απαιτεί δίκτυο και το κλειδί της ομάδας στο config/app.properties.
  */
 public class TimetableCheck {
 
+    /** Εκτελεί τον έλεγχο συμφωνίας δρομολογίων μεταξύ τοπικών αρχείων και διακομιστή. */
     public static void main(String[] args) {
         try {
             Properties cfg = new Properties();
@@ -31,22 +32,22 @@ public class TimetableCheck {
                     Integer.parseInt(cfg.getProperty("timeout.seconds", "5")),
                     Integer.parseInt(cfg.getProperty("retry.maxAttempts", "3")));
 
-            // 1. our sailings, from the legacy files
+            // 1. τα δικά μας δρομολόγια, από τα legacy αρχεία
             TucresDataLoader importer = new TucresDataLoader();
             importer.run(gateway);
             importer.getSummary().forEach(System.out::println);
 
-            // 2. the server's sailings
+            // 2. τα δρομολόγια του διακομιστή
             String json = gateway.getTimetable(null, null);
             System.out.println("\nServer timetable: " + field(json, "start") + " to " + field(json, "end")
                     + ", count " + json.replaceAll("(?s).*\"count\"\\s*:\\s*(\\d+).*", "$1"));
 
-            // 3. every server sailing must exist in our SailingDAO with the same ports, ship and times
+            // 3. κάθε δρομολόγιο του διακομιστή πρέπει να υπάρχει στο SailingDAO μας με τα ίδια λιμάνια, πλοίο και ώρες
             SailingDAO sailingDAO = DAOFactory.getDAOFactory().getSailingDAO();
             Set<String> serverIds = new HashSet<>();
             int checked = 0;
             int matching = 0;
-            // no JSON parser here: only MockGateway may use SimpleJson, so each sailing {...} is read with a regex
+            // χωρίς JSON parser εδώ: μόνο το MockGateway επιτρέπεται να χρησιμοποιεί SimpleJson, οπότε κάθε sailing {...} διαβάζεται με regex
             Matcher m = Pattern.compile("\\{[^{}]*\"sailingId\"[^{}]*\\}").matcher(json);
             while (m.find()) {
                 String s = m.group();
@@ -77,7 +78,7 @@ public class TimetableCheck {
                 }
             }
 
-            // 4. our sailings in the same period that the server does not have
+            // 4. τα δικά μας δρομολόγια στο ίδιο διάστημα που δεν έχει ο διακομιστής
             LocalDate start = LocalDate.parse(field(json, "start"));
             LocalDate end = LocalDate.parse(field(json, "end"));
             int extra = 0;
@@ -99,7 +100,7 @@ public class TimetableCheck {
         }
     }
 
-    /** The text value of "name": "..." in a piece of JSON, or null. */
+    /** Η τιμή κειμένου του "name": "..." μέσα σε ένα τμήμα JSON, ή null. */
     private static String field(String json, String name) {
         Matcher m = Pattern.compile("\"" + name + "\"\\s*:\\s*\"([^\"]*)\"").matcher(json);
         return m.find() ? m.group(1) : null;

@@ -39,6 +39,7 @@ public class MyBookingsView extends JPanel {
     JButton cancelButton, refreshButton;
     private final List<Booking> shown = new ArrayList<>();
 
+    /** Δημιουργεί την οθόνη προβολής και ακύρωσης κρατήσεων του πελάτη. */
     public MyBookingsView() {
         setLayout(new BorderLayout(8, 8));
         setBorder(new EmptyBorder(10, 10, 10, 10));
@@ -74,6 +75,7 @@ public class MyBookingsView extends JPanel {
         add(bottom, BorderLayout.SOUTH);
     }
 
+    /** Εμφανίζει τη λίστα κρατήσεων του πελάτη στον πίνακα. */
     public void showBookings(List<Booking> bookings) {
         shown.clear();
         shown.addAll(bookings);
@@ -99,6 +101,7 @@ public class MyBookingsView extends JPanel {
         return row < 0 || row >= shown.size() ? null : shown.get(row);
     }
 
+    /** Προβάλλει αναλυτικά επιβάτες, οχήματα και e-tickets για την επιλεγμένη κράτηση. */
     private void showDetails(Booking b) {
         if (b == null) {
             return;
@@ -130,6 +133,7 @@ public class MyBookingsView extends JPanel {
         cancelButton.setText(cancelling ? "Ακύρωση..." : "Ακύρωση κράτησης");
     }
 
+    /** Συνδέει παρατηρητή στα κουμπιά ακύρωσης και ανανέωσης κρατήσεων. */
     public void addButtonObserver(ActionListener listener) {
         cancelButton.addActionListener(listener);
         refreshButton.addActionListener(listener);

@@ -35,6 +35,7 @@ public class BookingController {
     private final BookingDAO bookingDAO;
     private final FareCalculator fareCalculator;
 
+    /** Δημιουργεί τον controller κρατήσεων με τα DAO από το {@link DAOFactory}. */
     public BookingController(DAOFactory daoFactory) {
         Objects.requireNonNull(daoFactory, "daoFactory");
         this.sailingDAO = daoFactory.getSailingDAO();
@@ -143,14 +144,17 @@ public class BookingController {
         return true;
     }
 
+    /** Αναζητά κράτηση βάσει κωδικού. */
     public Optional<Booking> findBooking(String code) {
         return Optional.ofNullable(bookingDAO.loadBooking(code));
     }
 
+    /** Επιστρέφει αναλυτική σύνοψη κόστους (ναύλος, εκπτώσεις, τέλη, σύνολο) για μια κράτηση. */
     public FareCalculator.Breakdown getCostBreakdown(Booking booking) {
         return fareCalculator.calculate(booking);
     }
 
+    /** Ελέγχει τη διαθεσιμότητα θέσεων και καμπινών για τους επιβάτες της κράτησης. */
     private void checkSeatAvailability(Sailing sailing, List<Passenger> passengers,
                                        Map<Passenger, Cabin> cabinAssignments) {
         Map<SeatCategory, Integer> needed = new EnumMap<>(SeatCategory.class);
@@ -185,6 +189,7 @@ public class BookingController {
         }
     }
 
+    /** Ελέγχει τη διαθεσιμότητα χώρων οχημάτων στο γκαράζ του πλοίου. */
     private void checkVehicleAvailability(Sailing sailing, List<Vehicle> vehicles) {
         Map<VehicleType, Integer> needed = new EnumMap<>(VehicleType.class);
         for (Vehicle v : vehicles) {

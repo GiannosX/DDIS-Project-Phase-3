@@ -35,6 +35,7 @@ public class NotificationsView extends JPanel {
     JButton refreshButton;
     private final List<Notification> shown = new ArrayList<>();
 
+    /** Δημιουργεί την οθόνη ιστορικού ειδοποιήσεων με πίνακα και περιοχή πλήρους κειμένου. */
     public NotificationsView() {
         setLayout(new BorderLayout(8, 8));
         setBorder(new EmptyBorder(10, 10, 10, 10));
@@ -74,6 +75,7 @@ public class NotificationsView extends JPanel {
         add(bottom, BorderLayout.SOUTH);
     }
 
+    /** Εμφανίζει τις ειδοποιήσεις του πελάτη στον πίνακα. */
     public void showNotifications(List<Notification> notifications) {
         shown.clear();
         shown.addAll(notifications);
@@ -86,6 +88,7 @@ public class NotificationsView extends JPanel {
         fullText.setText(notifications.isEmpty() ? "Δεν υπάρχουν ειδοποιήσεις." : "");
     }
 
+    /** Συνδέει παρατηρητή στο κουμπί ανανέωσης ειδοποιήσεων. */
     public void addButtonObserver(ActionListener listener) {
         refreshButton.addActionListener(listener);
     }

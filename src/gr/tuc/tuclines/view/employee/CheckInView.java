@@ -49,6 +49,7 @@ public class CheckInView extends JPanel {
     private final List<Passenger> passengers = new ArrayList<>();
     private final List<Vehicle> vehicles = new ArrayList<>();
 
+    /** Δημιουργεί την οθόνη check-in επιβατών και οχημάτων για τον υπάλληλο λιμένα. */
     public CheckInView() {
         setLayout(new BorderLayout(8, 8));
         setBorder(new EmptyBorder(10, 10, 10, 10));
@@ -126,6 +127,7 @@ public class CheckInView extends JPanel {
         add(center, BorderLayout.CENTER);
     }
 
+    /** Δημιουργεί μη επεξεργάσιμο μοντέλο πίνακα ({@link DefaultTableModel}) με τις δοσμένες στήλες. */
     private static DefaultTableModel readOnlyModel(String[] columns) {
         return new DefaultTableModel(columns, 0) {
             private static final long serialVersionUID = 1L;
@@ -137,11 +139,13 @@ public class CheckInView extends JPanel {
         };
     }
 
+    /** Φιλτράρει τον πίνακα επιβατών βάσει ονοματεπώνυμου, ταυτότητας ή κωδικού κράτησης. */
     private void applyFilter() {
         String text = filter.getText().trim();
         sorter.setRowFilter(text.isEmpty() ? null : RowFilter.regexFilter("(?i)" + java.util.regex.Pattern.quote(text), 0, 1, 5));
     }
 
+    /** Εμφανίζει τα στοιχεία του συνδεδεμένου υπαλλήλου και του λιμένα υπηρεσίας του. */
     public void setEmployee(PortEmployee e) {
         employeeLabel.setText("Υπάλληλος: " + e.getFullName() + " (" + e.getEmployeeNumber() + ") · Λιμάνι: "
                 + e.getPort().getName());
@@ -156,15 +160,18 @@ public class CheckInView extends JPanel {
         }
     }
 
+    /** @return το επιλεγμένο δρομολόγιο, ή {@code null} */
     public Sailing getSelectedSailing() {
         return (Sailing) sailings.getSelectedItem();
     }
 
+    /** Ενημερώνει την ετικέτα κατάστασης και εκτιμώμενης αναχώρησης του δρομολογίου. */
     public void showSailingStatus(Sailing s) {
         sailingStatus.setText(s == null ? " " : "Κατάσταση: " + s.getStatus() + " · Αναχώρηση "
                 + Ui.format(s.getEstimatedDeparture()));
     }
 
+    /** Εμφανίζει τη λίστα επιβατών με πληρωμένη κράτηση στον πίνακα check-in. */
     public void showPassengers(List<Passenger> list) {
         passengers.clear();
         passengers.addAll(list);
@@ -178,6 +185,7 @@ public class CheckInView extends JPanel {
         }
     }
 
+    /** Εμφανίζει τη λίστα οχημάτων του επιλεγμένου δρομολογίου στον πίνακα check-in. */
     public void showVehicles(List<Vehicle> list) {
         vehicles.clear();
         vehicles.addAll(list);
@@ -190,6 +198,7 @@ public class CheckInView extends JPanel {
         }
     }
 
+    // Getters επιλεγμένου επιβάτη / οχήματος από τους πίνακες
     public Passenger getSelectedPassenger() {
         int row = passengerTable.getSelectedRow();
         return row < 0 ? null : passengers.get(passengerTable.convertRowIndexToModel(row));
@@ -200,12 +209,14 @@ public class CheckInView extends JPanel {
         return row < 0 ? null : vehicles.get(row);
     }
 
+    /** Συνδέει παρατηρητή στα κουμπιά check-in επιβάτη, check-in οχήματος και ανανέωσης. */
     public void addButtonObserver(ActionListener listener) {
         checkInPassenger.addActionListener(listener);
         checkInVehicle.addActionListener(listener);
         refresh.addActionListener(listener);
     }
 
+    /** Συνδέει παρατηρητή στην αλλαγή επιλεγμένου δρομολογίου. */
     public void addComboObserver(ItemListener listener) {
         sailings.addItemListener(listener);
     }

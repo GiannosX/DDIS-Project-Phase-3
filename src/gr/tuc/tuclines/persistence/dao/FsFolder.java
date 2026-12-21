@@ -10,33 +10,35 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * [Lab 7 — DAO] DataSource of the file family, like the {@code recipes} folder of the lab: one
- * text file per record, named by its key.
+ * [Lab 7 — DAO] DataSource της οικογένειας αρχείων, όπως ο φάκελος {@code recipes} του εργαστηρίου:
+ * ένα αρχείο κειμένου ανά εγγραφή, ονοματισμένο από το κλειδί της.
  * <p>
- * It also keeps the records that were loaded or stored, because in the whole program the same
- * code must give the same object (the controllers compare sailings and bookings with ==).
+ * Διατηρεί επίσης στη μνήμη τις εγγραφές που φορτώθηκαν ή αποθηκεύτηκαν, επειδή σε όλο το πρόγραμμα
+ * ο ίδιος κωδικός πρέπει να επιστρέφει το ίδιο αντικείμενο (οι controllers συγκρίνουν sailings και bookings με ==).
  */
 class FsFolder<T> {
 
+    /** Ο φυσικός φάκελος στο σύστημα αρχείων. */
     private final File folder;
 
-    /** The records, by key. Filled from the files the first time a DAO needs them. */
+    /** Οι εγγραφές ανά κλειδί. Γεμίζουν από τα αρχεία την πρώτη φορά που τις χρειάζεται κάποιο DAO. */
     final Map<String, T> records = new LinkedHashMap<String, T>();
     boolean loaded = false;
 
-    /** What each file has now. The simulation stores every sailing on every step, but few change. */
+    /** Το τρέχον κείμενο κάθε αρχείου. Η προσομοίωση αποθηκεύει κάθε sailing σε κάθε βήμα, αλλά λίγα αλλάζουν. */
     private final Map<String, String> texts = new HashMap<String, String>();
 
+    /** Δημιουργεί έναν διαχειριστή φακέλου για τη δοθείσα διαδρομή. */
     FsFolder(String path) {
         this.folder = new File(path);
     }
 
-    /** The text of every file of the folder, by file name. */
+    /** Επιστρέφει το κείμενο κάθε αρχείου του φακέλου, ανά όνομα αρχείου. */
     Map<String, String> readAll() {
         Map<String, String> result = new LinkedHashMap<String, String>();
         File[] files = folder.listFiles((dir, name) -> name.endsWith(".json"));
         if (files == null) {
-            return result;   // the folder does not exist yet
+            return result;   // Ο φάκελος δεν υπάρχει ακόμα
         }
         Arrays.sort(files);
         for (File file : files) {
@@ -51,9 +53,10 @@ class FsFolder<T> {
         return result;
     }
 
+    /** Γράφει το κείμενο στο αρχείο μόνο εάν έχει αλλάξει σε σχέση με τη cache. */
     boolean write(String fileName, String text) {
         if (text.equals(texts.get(fileName))) {
-            return true;   // nothing changed
+            return true;   // Δεν άλλαξε τίποτα
         }
         try {
             Files.createDirectories(folder.toPath());
@@ -66,12 +69,13 @@ class FsFolder<T> {
         }
     }
 
+    /** Διαγράφει το αρχείο με το δοθέν όνομα από τον φάκελο και τη cache. */
     void delete(String fileName) {
         texts.remove(fileName);
         new File(folder, fileName).delete();
     }
 
-    /** Deletes the files of the folder and forgets the records. */
+    /** Διαγράφει όλα τα αρχεία JSON του φακέλου και καθαρίζει τις εγγραφές από τη μνήμη. */
     void clear() {
         File[] files = folder.listFiles((dir, name) -> name.endsWith(".json"));
         if (files != null) {

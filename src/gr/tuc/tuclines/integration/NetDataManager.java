@@ -19,6 +19,7 @@ public class NetDataManager {
         private final int status;
         private final boolean isTransient;
 
+        /** Δημιουργεί εξαίρεση gateway με μήνυμα, HTTP status, ένδειξη transient και αιτία. */
         public GatewayException(String message, int status, boolean isTransient, Throwable cause) {
             super(message, cause);
             this.status = status;
@@ -45,6 +46,7 @@ public class NetDataManager {
     private final MockServerClient client;
     private final int maxAttempts;
 
+    /** Δημιουργεί το gateway με το API key της ομάδας, το timeout και το μέγιστο πλήθος προσπαθειών. */
     public NetDataManager(String apiKey, int timeoutSeconds, int maxAttempts) {
         this.client = new MockServerClient(MockServerClient.DEFAULT_URL, apiKey, timeoutSeconds);
         this.maxAttempts = Math.max(1, maxAttempts);

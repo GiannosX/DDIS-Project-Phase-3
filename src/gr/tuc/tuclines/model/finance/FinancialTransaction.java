@@ -7,8 +7,8 @@ import gr.tuc.tuclines.model.agency.Agency;
 import gr.tuc.tuclines.model.booking.Booking;
 
 /**
- * «entity» FinancialTransaction — financial transaction. Immutable: it is never deleted and never
- * changed. A correction is made with a reversal, {@link #reverse} (NFR-09, NFR-13).
+ * «entity» FinancialTransaction — οικονομική συναλλαγή. Αμετάβλητη (immutable): δεν διαγράφεται και
+ * δεν τροποποιείται ποτέ. Η διόρθωση γίνεται μέσω αντιλογισμού (reversal), {@link #reverse} (NFR-09, NFR-13).
  */
 public final class FinancialTransaction {
 
@@ -18,15 +18,16 @@ public final class FinancialTransaction {
     private final String reason;
     private final String providerReference;
 
-    /** FinancialTransaction 0..* — concerns — 0..1 Booking */
+    /** FinancialTransaction 0..* — αφορά — 0..1 Booking */
     private final Booking booking;
-    /** FinancialTransaction 0..* — concerns — 0..1 Agency */
+    /** FinancialTransaction 0..* — αφορά — 0..1 Agency */
     private final Agency agency;
-    /** 0..1 — reverses — 0..1: the transaction that this one reverses */
+    /** 0..1 — αντιλογίζει — 0..1: η συναλλαγή που αντιλογίζει η παρούσα */
     private final FinancialTransaction reverses;
-    /** The transaction that reversed this one (set once). */
+    /** Η συναλλαγή που αντιλόγισε την παρούσα (ορίζεται μία φορά). */
     private FinancialTransaction reversedBy;
 
+    /** Δημιουργεί νέα οικονομική συναλλαγή που αφορά κράτηση ή/και πρακτορείο. */
     public FinancialTransaction(TransactionType type, double amount, LocalDateTime timestamp, String reason,
                                 String providerReference, Booking booking, Agency agency) {
         this(type, amount, timestamp, reason, providerReference, booking, agency, null);
@@ -57,7 +58,7 @@ public final class FinancialTransaction {
         }
     }
 
-    /** Reversal: a new transaction with the opposite sign. The original stays as it is. */
+    /** Αντιλογισμός (reversal): νέα συναλλαγή με αντίθετο πρόσημο. Η αρχική παραμένει ως έχει. */
     public FinancialTransaction reverse(LocalDateTime now, String reason) {
         if (type == TransactionType.REVERSAL) {
             throw new IllegalStateException("A reversal cannot be reversed");
@@ -71,6 +72,7 @@ public final class FinancialTransaction {
         return r;
     }
 
+    // Getters οικονομικής συναλλαγής
     public TransactionType getType() { return type; }
     public double getAmount() { return amount; }
     public LocalDateTime getTimestamp() { return timestamp; }

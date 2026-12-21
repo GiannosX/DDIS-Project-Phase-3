@@ -26,12 +26,14 @@ public class SailingCheck extends BaseCheck {
     private final Supplier<LocalDateTime> clock;
     private String lastFailMessage = "Invalid sailing";
 
+    /** Προεπιλεγμένος constructor με {@link SailingDAO}, {@link AgencyDAO} και τρέχουσα ώρα συστήματος. */
     public SailingCheck() {
         this(DAOFactory.getDAOFactory().getSailingDAO(),
              DAOFactory.getDAOFactory().getAgencyDAO(),
              LocalDateTime::now);
     }
 
+    /** Δημιουργεί έλεγχο δρομολογίου με ρητά DAO και clock προσομοίωσης. */
     public SailingCheck(SailingDAO sailingDAO, AgencyDAO agencyDAO, Supplier<LocalDateTime> clock) {
         this.sailingDAO = sailingDAO;
         this.agencyDAO = agencyDAO;
@@ -58,6 +60,7 @@ public class SailingCheck extends BaseCheck {
         return null;
     }
 
+    /** Ελέγχει την κατάσταση δρομολογίου, τα χρονικά όρια πωλήσεων και την εγκυρότητα κράτησης για RESERVE/ISSUE. */
     @Override
     protected boolean apply(AgencyRequest request) {
         LocalDateTime now = clock.get();

@@ -9,9 +9,12 @@ public class CostBreakdown {
     public final double discounts;
     /** Τέλος 1,50 € ανά εισιτήριο. */
     public final double fees;
+    /** Συνολικό πλήθος εισιτηρίων (επιβάτες + οχήματα). */
     public final int tickets;
+    /** Τελικό πληρωτέο ποσό. */
     public final double total;
 
+    /** Δημιουργεί το στιγμιότυπο ανάλυσης κόστους. */
     public CostBreakdown(double fares, double discounts, double fees, int tickets, double total) {
         this.fares = fares;
         this.discounts = discounts;

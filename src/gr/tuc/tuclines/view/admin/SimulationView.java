@@ -33,6 +33,7 @@ public class SimulationView extends JPanel {
     JProgressBar progress;
     JTextArea log;
 
+    /** Δημιουργεί την οθόνη ελέγχου και καταγραφής της προσομοίωσης. */
     public SimulationView() {
         setLayout(new BorderLayout(8, 8));
         setBorder(new EmptyBorder(10, 10, 10, 10));
@@ -79,11 +80,13 @@ public class SimulationView extends JPanel {
         add(new JScrollPane(log), BorderLayout.CENTER);
     }
 
+    /** Ορίζει το χρονικό διάστημα έναρξης και λήξης της προσομοίωσης στα πεδία. */
     public void setRange(LocalDateTime start, LocalDateTime end) {
         from.setText(start.format(Ui.DATE_TIME));
         to.setText(end.format(Ui.DATE_TIME));
     }
 
+    // Getters χρονικών ορίων προσομοίωσης
     public String getFrom() {
         return from.getText();
     }
@@ -108,10 +111,12 @@ public class SimulationView extends JPanel {
         pauseButton.setText(paused ? RESUME : PAUSE);
     }
 
+    /** Επιστρέφει {@code true} αν η προσομοίωση βρίσκεται σε παύση. */
     public boolean isPaused() {
         return RESUME.equals(pauseButton.getText());
     }
 
+    /** Ενημερώνει την ένδειξη ώρας προσομοίωσης και τη μπάρα προόδου. */
     public void showClock(LocalDateTime now, int stepsDone, int stepsTotal) {
         clock.setText("Ώρα προσομοίωσης: " + Ui.format(now) + "   ");
         progress.setMaximum(Math.max(1, stepsTotal));
@@ -132,10 +137,12 @@ public class SimulationView extends JPanel {
         log.setCaretPosition(log.getDocument().getLength());
     }
 
+    /** Καθαρίζει το ημερολόγιο (log) της προσομοίωσης. */
     public void clearLog() {
         log.setText("");
     }
 
+    /** Συνδέει παρατηρητή στα κουμπιά ελέγχου της προσομοίωσης. */
     public void addButtonObserver(ActionListener listener) {
         runButton.addActionListener(listener);
         stepButton.addActionListener(listener);

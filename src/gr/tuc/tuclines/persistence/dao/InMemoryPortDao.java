@@ -7,17 +7,21 @@ import java.util.Map;
 import gr.tuc.tuclines.model.fleet.Port;
 
 /**
- * [Lab 7 — DAO] In-memory implementation: counterpart of {@code lab.af.dao.dao.FsRecipeDao}.
- * Receives its DataSource (the {@code Map}) from {@link InMemoryDAOFactory}, just as
- * {@code FsRecipeDao} receives the {@code recipes} folder from {@code FsDAOFactory}.
+ * [Lab 7 — DAO] Υλοποίηση στη μνήμη (in-memory): αντίστοιχο της {@code lab.af.dao.dao.FsRecipeDao}.
+ * Λαμβάνει το DataSource της (το {@code Map}) από το {@link InMemoryDAOFactory}, όπως η
+ * {@code FsRecipeDao} λαμβάνει τον φάκελο {@code recipes} από το {@code FsDAOFactory}.
  */
 public class InMemoryPortDao implements PortDAO {
 
+    /** In-memory αποθήκη λιμανιών με κλειδί τον κωδικό λιμανιού. */
     private Map<String, Port> portStore;
 
+    /** Δημιουργεί το DAO λιμανιών πάνω στο καθορισμένο {@code Map}. */
     public InMemoryPortDao(Map<String, Port> portStore) {
         this.portStore = portStore;
     }
+
+    // Μέθοδοι CRUD του interface PortDAO
 
     @Override
     public List<Port> loadPorts() {

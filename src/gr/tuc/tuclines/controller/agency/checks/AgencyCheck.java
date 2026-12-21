@@ -15,14 +15,17 @@ public class AgencyCheck extends BaseCheck {
     private final AgencyDAO agencyDAO;
     private String lastFailMessage = "Invalid agency";
 
+    /** Προεπιλεγμένος constructor με {@link AgencyDAO} από το {@link DAOFactory}. */
     public AgencyCheck() {
         this(DAOFactory.getDAOFactory().getAgencyDAO());
     }
 
+    /** Δημιουργεί έλεγχο πρακτορείου με ρητό {@link AgencyDAO}. */
     public AgencyCheck(AgencyDAO agencyDAO) {
         this.agencyDAO = agencyDAO;
     }
 
+    /** Ελέγχει εγκυρότητα αιτήματος, ύπαρξη πρακτορείου και παρουσία agencyRef (εκτός SETTLEMENT). */
     @Override
     protected boolean apply(AgencyRequest request) {
         if (request == null) {

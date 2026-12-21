@@ -6,22 +6,23 @@ import gr.tuc.tuclines.model.policy.BusinessRules;
 import gr.tuc.tuclines.model.users.Customer;
 
 /**
- * «control» [Lab 9 — Builder] ConcreteBuilder, like {@code task.ThreadTaskBuilder}: makes a booking
- * of the web site or the ticket office, held for 15 minutes (FR-BK-05..08, BR-03).
- * Call {@link #forCustomer} first: the setters of {@link BookingBuilder} return the base type.
+ * «control» [Lab 9 — Builder] ConcreteBuilder, αντίστοιχος του {@code task.ThreadTaskBuilder}: κατασκευάζει
+ * κράτηση του web site ή του εκδοτηρίου, με προσωρινή δέσμευση 15 λεπτών (FR-BK-05..08, BR-03).
+ * Καλέστε πρώτα την {@link #forCustomer}: οι setters της {@link BookingBuilder} επιστρέφουν τον βασικό τύπο.
  */
 public class CustomerBookingBuilder extends BookingBuilder {
 
     private Customer customer;
     private SalesChannel salesChannel = SalesChannel.WEB;
 
-    /** The customer (null for a ticket office sale without an account) and the sales channel. */
+    /** Ορίζει τον πελάτη (null για πώληση σε εκδοτήριο χωρίς λογαριασμό) και το κανάλι πώλησης. */
     public CustomerBookingBuilder forCustomer(Customer customer, SalesChannel channel) {
         this.customer = customer;
         this.salesChannel = channel;
         return this;
     }
 
+    /** Δημιουργεί την HELD κράτηση πελάτη επικυρώνοντας το όριο επιβατών (BR-03). */
     @Override
     public Booking build() {
         requireSailing();

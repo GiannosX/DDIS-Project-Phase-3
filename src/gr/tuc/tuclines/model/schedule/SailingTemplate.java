@@ -11,26 +11,27 @@ import java.util.Objects;
 import gr.tuc.tuclines.model.fleet.Ship;
 
 /**
- * «entity» SailingTemplate: a sailing template (PROGRAMMA.DAT, FR-ADM-01).
+ * «entity» SailingTemplate: πρότυπο δρομολογίου (PROGRAMMA.DAT, FR-ADM-01).
  *
- * [Lab 9 — Prototype] ConcretePrototype: like {@code vm.consumable.Consumable}, the class
- * implements Cloneable and has a public clone(). ScheduleController copies an existing
- * template and changes only what differs.
+ * [Lab 9 — Prototype] ConcretePrototype: όπως η {@code vm.consumable.Consumable}, η κλάση
+ * υλοποιεί το Cloneable και διαθέτει public clone(). Ο ScheduleController αντιγράφει ένα υπάρχον
+ * πρότυπο και τροποποιεί μόνο ό,τι διαφέρει.
  */
 public class SailingTemplate implements Cloneable {
 
-    /** ADDITION (not in the diagram): template code, e.g. "T101". The sailingId is built from it. */
+    /** ΠΡΟΣΘΗΚΗ (δεν υπάρχει στο διάγραμμα): κωδικός προτύπου, π.χ. "T101". Από αυτόν κατασκευάζεται το sailingId. */
     private String code;
-    /** SailingTemplate 0..* — defined for — 1 Route */
+    /** Συσχέτιση: SailingTemplate 0..* — ορίζεται για — 1 Route */
     private final Route route;
-    /** SailingTemplate 0..* — uses — 1 Ship */
+    /** Συσχέτιση: SailingTemplate 0..* — χρησιμοποιεί — 1 Ship */
     private Ship ship;
     private LocalTime departureTime;
-    /** Day mask Monday to Sunday, e.g. "1010101". */
+    /** Μάσκα ημερών από Δευτέρα έως Κυριακή, π.χ. "1010101". */
     private String weekDays;
     private LocalDate validFrom;
     private LocalDate validTo;
 
+    /** Δημιουργεί πρότυπο δρομολογίου με κωδικό, γραμμή, πλοίο, ώρα, ημέρες εκτέλεσης και διάστημα ισχύος. */
     public SailingTemplate(String code, Route route, Ship ship, LocalTime departureTime,
                            String weekDays, LocalDate validFrom, LocalDate validTo) {
         setCode(code);
@@ -42,10 +43,10 @@ public class SailingTemplate implements Cloneable {
     }
 
     /**
-     * [Lab 9 — Prototype] Returns a copy of this template. Same code as Consumable.clone().
-     * A shallow copy is enough here: the copy must use the same Route and Ship objects
-     * (they are shared, not owned), and the other fields are immutable values.
-     * The lab needs a deep copy only in ProcessedIngredient, which owns a list.
+     * [Lab 9 — Prototype] Επιστρέφει αντίγραφο αυτού του προτύπου. Ίδιος κώδικας με το Consumable.clone().
+     * Εδώ αρκεί ένα ρηχό αντίγραφο (shallow copy): το αντίγραφο πρέπει να χρησιμοποιεί τα ίδια αντικείμενα Route και Ship
+     * (είναι κοινόχρηστα, δεν του ανήκουν), ενώ τα υπόλοιπα πεδία είναι αμετάβλητες (immutable) τιμές.
+     * Το εργαστήριο απαιτεί deep copy μόνο στην ProcessedIngredient, η οποία κατέχει μια λίστα.
      */
     @Override
     public SailingTemplate clone() {
@@ -56,15 +57,15 @@ public class SailingTemplate implements Cloneable {
         }
     }
 
-    /** Does the template run on {@code date}? */
+    /** Ελέγχει αν το πρότυπο εκτελείται την ημερομηνία {@code date}. */
     public boolean runsOn(LocalDate date) {
         boolean inRange = !date.isBefore(validFrom) && !date.isAfter(validTo);
         return inRange && weekDays.charAt(date.getDayOfWeek().getValue() - 1) == '1';
     }
 
     /**
-     * Creates the sailings in [from, to], with sailingId
-     * {@code <code>-<YYYYMMDD>}, as in the Agency Service.
+     * Δημιουργεί τα δρομολόγια στο διάστημα [from, to], με sailingId
+     * {@code <code>-<YYYYMMDD>}, όπως στο Agency Service.
      */
     public List<Sailing> generateSailings(LocalDate from, LocalDate to) {
         List<Sailing> sailings = new ArrayList<>();
@@ -79,6 +80,7 @@ public class SailingTemplate implements Cloneable {
         return sailings;
     }
 
+    // Getters
     public String getCode() { return code; }
     public Route getRoute() { return route; }
     public Ship getShip() { return ship; }
@@ -87,7 +89,7 @@ public class SailingTemplate implements Cloneable {
     public LocalDate getValidFrom() { return validFrom; }
     public LocalDate getValidTo() { return validTo; }
 
-    /** ADDITION (Lab 9 — Prototype): a copy made with clone() gets its own code. */
+    /** ΠΡΟΣΘΗΚΗ (Lab 9 — Prototype): το αντίγραφο που παράγεται με clone() παίρνει τον δικό του κωδικό. */
     public final void setCode(String code) {
         if (code == null || code.isBlank()) {
             throw new IllegalArgumentException("Template code is required");
@@ -95,6 +97,7 @@ public class SailingTemplate implements Cloneable {
         this.code = code;
     }
 
+    // Setters με ελέγχους εγκυρότητας
     public void setShip(Ship ship) { this.ship = Objects.requireNonNull(ship); }
     public void setDepartureTime(LocalTime t) { this.departureTime = Objects.requireNonNull(t); }
 

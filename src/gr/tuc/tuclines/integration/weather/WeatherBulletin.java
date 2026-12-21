@@ -17,6 +17,7 @@ public class WeatherBulletin extends WeatherReport {
 
     private final String supersedes;
 
+    /** Δημιουργεί δελτίο καιρού με προαιρετική αναφορά σε προηγούμενο δελτίο που αντικαθιστά. */
     public WeatherBulletin(
             String id,
             Port port,
@@ -45,6 +46,8 @@ public class WeatherBulletin extends WeatherReport {
                     "Bulletin cannot replace itself.");
         }
     }
+
+    // ---- Getter ----
 
     public String getSupersedes() {
 

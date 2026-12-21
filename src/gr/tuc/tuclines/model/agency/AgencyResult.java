@@ -4,12 +4,13 @@ import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 
-/** The result of one request, for postResults: ACCEPTED, or REJECTED with a reason (guide §3.3). */
+/** Το αποτέλεσμα ενός αιτήματος για το postResults: ACCEPTED, ή REJECTED με αιτιολογία (οδηγός §3.3). */
 public class AgencyResult {
 
+    /** Κατάσταση αποτελέσματος αιτήματος πρακτορείου. */
     public enum Status { ACCEPTED, REJECTED }
 
-    /** Seat or cabin assignment for a passenger in an ISSUE result (guide §3.3). */
+    /** Ανάθεση θέσης ή καμπίνας για έναν επιβάτη σε αποτέλεσμα ISSUE (οδηγός §3.3). */
     public static final class SeatAssignment {
         private final int passengerIndex;
         private final String seat;
@@ -28,7 +29,7 @@ public class AgencyResult {
     private final String reason;
     private final LocalDateTime processedAt;
 
-    // Optional fields (guide §3.3)
+    // Προαιρετικά πεδία (οδηγός §3.3)
     private final String bookingCode;
     private final Double netAmount;
     private final Double walletBalance;
@@ -56,6 +57,7 @@ public class AgencyResult {
                 : Collections.unmodifiableList(assignments);
     }
 
+    /** Δημιουργεί αποτέλεσμα αποδοχής (ACCEPTED) με τα προαιρετικά οικονομικά στοιχεία και αναθέσεις θέσεων. */
     public static AgencyResult accepted(String requestId, LocalDateTime processedAt,
                                         String bookingCode, Double netAmount, Double walletBalance,
                                         List<SeatAssignment> assignments) {
@@ -63,11 +65,13 @@ public class AgencyResult {
                 bookingCode, netAmount, walletBalance, assignments);
     }
 
+    /** Δημιουργεί αποτέλεσμα απόρριψης (REJECTED) με ασφαλή αιτιολογία. */
     public static AgencyResult rejected(String requestId, String reason, LocalDateTime processedAt) {
         String safeReason = (reason == null || reason.isBlank()) ? "Invalid request" : reason;
         return new AgencyResult(requestId, Status.REJECTED, safeReason, processedAt);
     }
 
+    // Getters αποτελέσματος
     public String getRequestId() { return requestId; }
     public Status getStatus() { return status; }
     public String getReason() { return reason; }

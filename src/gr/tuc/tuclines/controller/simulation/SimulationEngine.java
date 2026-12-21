@@ -96,12 +96,14 @@ public class SimulationEngine {
      * Συμβόλαια για τη σύνδεση με τους άλλους ρόλους.
      */
 
+    /** Ενέργεια που εκτελείται σε συγκεκριμένη χρονική στιγμή προσομοίωσης. */
     @FunctionalInterface
     public interface TimeAction {
 
         void execute(LocalDateTime now) throws Exception;
     }
 
+    /** Ενέργεια που εκτελείται για ένα ωριαίο χρονικό παράθυρο {@code [from, to]}. */
     @FunctionalInterface
     public interface WindowAction {
 
@@ -109,6 +111,7 @@ public class SimulationEngine {
                      LocalDateTime to) throws Exception;
     }
 
+    /** Σύνολο callbacks σύνδεσης με τις λειτουργίες κρατήσεων, πρακτορείων και υποβολής αποτελεσμάτων. */
     public static final class StepHooks {
 
         private final TimeAction expireCustomerHolds;
@@ -208,6 +211,7 @@ public class SimulationEngine {
                     + submitResults + "]";
         }
 
+        /** Δημιουργεί κενά hooks για εκτέλεση εκτός δικτύου (offline). */
         public static StepHooks offline() {
 
             return new StepHooks(
@@ -224,6 +228,7 @@ public class SimulationEngine {
      * Αποτελέσματα για την ενημέρωση της GUI.
      */
 
+    /** Μεταβολή κατάστασης ή καιρού ενός δρομολογίου κατά τη διάρκεια ενός βήματος. */
     public static final class SailingChange {
 
         private final String sailingId;
@@ -351,6 +356,7 @@ public class SimulationEngine {
         }
     }
 
+    /** Συνολικό αποτέλεσμα εκτέλεσης ενός ωριαίου βήματος προσομοίωσης. */
     public static final class StepResult {
 
         private final LocalDateTime from;
@@ -483,6 +489,7 @@ public class SimulationEngine {
      * [Lab 10 — Observer] Οι observers (π.χ. SimulationView) ενημερώνονται μετά από κάθε βήμα.
      */
 
+    /** Προσθέτει έναν {@link SimulationObserver} για ειδοποίηση μετά από κάθε βήμα. */
     public synchronized void attach(
             SimulationObserver observer) {
 
@@ -494,6 +501,7 @@ public class SimulationEngine {
         }
     }
 
+    /** Αφαιρεί έναν {@link SimulationObserver}. */
     public synchronized void detach(
             SimulationObserver observer) {
 
@@ -531,6 +539,7 @@ public class SimulationEngine {
         }
     }
 
+    /** Ξεκινά νέα προσομοίωση στο χρονικό διάστημα {@code [from, to]} (σε ακέραιες ώρες). */
     public synchronized void start(
             LocalDateTime from,
             LocalDateTime to) {
@@ -571,11 +580,13 @@ public class SimulationEngine {
         System.out.println("Simulation ends: " + to);
     }
 
+    /** Επιστρέφει true αν απομένουν ωριαία βήματα μέχρι το τέλος της προσομοίωσης. */
     public synchronized boolean hasNext() {
 
         return last != null && last.isBefore(end);
     }
 
+    /** Εκτελεί το επόμενο ωριαίο βήμα προσομοίωσης. Επιστρέφει false αν η προσομοίωση έχει ολοκληρωθεί. */
     public boolean step() {
 
         LocalDateTime from;
@@ -707,6 +718,7 @@ public class SimulationEngine {
         notifyAll();
     }
 
+    /** Εκτελεί διαδοχικά όλα τα εναπομείναντα βήματα μέχρι τη λήξη της προσομοίωσης. */
     public void runToEnd() {
 
         while (step()) {
@@ -715,6 +727,7 @@ public class SimulationEngine {
         }
     }
 
+    /** Επεξεργάζεται ένα ωριαίο βήμα προσομοίωσης από {@code from} έως {@code to}. */
     private StepResult processHour(
             LocalDateTime from,
             LocalDateTime to) {
@@ -1059,6 +1072,7 @@ public class SimulationEngine {
         }
     }
 
+    /** Αποστέλλει ειδοποιήσεις στους πελάτες και προαιρετικά στα πρακτορεία ενός δρομολογίου. */
     private void notifySailing(
             NotificationType type,
             Sailing sailing,
@@ -1095,6 +1109,7 @@ public class SimulationEngine {
      * Καταχώρηση και αντικατάσταση δελτίων.
      */
 
+    /** Καταχωρεί τα δελτία καιρού στα λιμάνια με χρονολογική σειρά, αντικαθιστώντας παλαιότερα δελτία όπου ορίζεται. */
     private void registerWeatherReports(
             List<WeatherReport> reports) {
 

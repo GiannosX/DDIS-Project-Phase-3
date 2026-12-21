@@ -15,6 +15,7 @@ public class FareCalculator {
     /** Αναλυτική σύνοψη κόστους για εμφάνιση στο GUI (Οθόνη Σύνοψης - Πληρωμής). */
     public record Breakdown(double baseFare, double discount, double fees, double total) {}
 
+    /** Υπολογίζει την αναλυτική σύνοψη κόστους (βασικός ναύλος, εκπτώσεις, τέλη, σύνολο) της κράτησης. */
     public Breakdown calculate(Booking booking) {
         Objects.requireNonNull(booking, "booking");
 
@@ -39,6 +40,7 @@ public class FareCalculator {
         return new Breakdown(roundedBase, discount, fees, total);
     }
 
+    /** Υπολογίζει το τελικό πληρωτέο σύνολο της κράτησης. */
     public double calculateTotal(Booking booking) {
         return Objects.requireNonNull(booking, "booking").calculateTotal();
     }

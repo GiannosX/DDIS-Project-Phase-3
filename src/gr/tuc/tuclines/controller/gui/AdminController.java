@@ -37,17 +37,29 @@ public class AdminController implements ActionListener {
 
     private static final String UNDO_HINT = "Αναιρείται από την καρτέλα «Δρομολόγια».";
 
+    /** Βασικό παράθυρο της εφαρμογής (view). */
     private final MainFrame view;
+    /** Facade επικοινωνίας με τους controllers του συστήματος. */
     private final TucLinesFacade facade;
+    /** Ο τρέχων συνδεδεμένος διαχειριστής (null όταν δεν είναι συνδεδεμένος). */
     private Administrator admin;
+    /** Εργάτης παρασκηνίου ({@link SwingWorker}) για ασύγχρονη εκτέλεση της προσομοίωσης. */
     private SwingWorker<Void, List<String>> worker;
     private boolean simStarted;
     private LocalDateTime simFrom, simTo;
     private int stepsDone;
     /** Ειδοποιήσεις που στάλθηκαν μέσα σε βήμα: μπαίνουν στο log κάτω από το βήμα τους. */
     private final List<String> pendingNotes = new ArrayList<>();
+    /** Flag που δείχνει αν εκτελείται αυτή τη στιγμή ένα βήμα προσομοίωσης. */
     private volatile boolean stepping;
 
+    /**
+     * Δημιουργεί τον controller διαχειριστή και συνδέει τα κουμπιά και τις ειδοποιήσεις.
+     *
+     * @param view          το κεντρικό παράθυρο του GUI
+     * @param facade        η πρόσοψη ({@link TucLinesFacade}) προς τη λογική του συστήματος
+     * @param notifications η υπηρεσία ειδοποιήσεων για καταγραφή στο log προσομοίωσης
+     */
     public AdminController(MainFrame view, TucLinesFacade facade, NotificationService notifications) {
         this.view = view;
         this.facade = facade;
@@ -59,6 +71,7 @@ public class AdminController implements ActionListener {
         notifications.addListener(this::onNotification);
     }
 
+    /** Αρχικοποιεί τις οθόνες διαχειριστή κατά τη σύνδεσή του. */
     public void start(Administrator a) {
         admin = a;
         ScheduleView s = view.getScheduleView();
@@ -75,11 +88,13 @@ public class AdminController implements ActionListener {
         }
     }
 
+    /** Σταματά τυχόν ενεργή προσομοίωση και καθαρίζει τον συνδεδεμένο διαχειριστή. */
     public void stop() {
         stopSimulation();
         admin = null;
     }
 
+    /** Διαχειρίζεται τις ενέργειες κουμπιών από τις καρτέλες του διαχειριστή. */
     @Override
     public void actionPerformed(ActionEvent e) {
         if (admin == null) {
@@ -154,6 +169,7 @@ public class AdminController implements ActionListener {
         view.getFleetView().showFleet(facade.getShips(), facade.getRoutes(), facade.getTemplates());
     }
 
+    /** Επιστρέφει το επιλεγμένο δρομολόγιο ή πετά exception αν δεν έχει επιλεγεί κανένα. */
     private Sailing selectedSailing() {
         Sailing s = view.getScheduleView().getSelectedSailing();
         if (s == null) {
@@ -180,6 +196,7 @@ public class AdminController implements ActionListener {
         view.showDialogMessage(s.getId() + ": " + s.getStatus() + ", αναχώρηση " + Ui.format(s.getEstimatedDeparture()));
     }
 
+    /** Αλλάζει το πλοίο του επιλεγμένου δρομολογίου, αν χωρούν οι υπάρχουσες κρατήσεις (FR-ADM-02). */
     private void changeShip() {
         Sailing s = selectedSailing();
         Ship ship = view.getScheduleView().getSelectedShip();
@@ -196,6 +213,7 @@ public class AdminController implements ActionListener {
         }
     }
 
+    /** Ακυρώνει το επιλεγμένο δρομολόγιο μετά από επιβεβαίωση και επιστρέφει χρήματα (FR-ADM-08). */
     private void cancelSailing() {
         Sailing s = selectedSailing();
         if (!view.confirm("Ακύρωση δρομολογίου", "Ακύρωση του " + s.getId()
@@ -263,6 +281,7 @@ public class AdminController implements ActionListener {
     // Πολιτική
     // ------------------------------------------------------------------
 
+    /** Αποθηκεύει τις νέες παραμέτρους της πολιτικής λειτουργίας (FR-ADM-04, FR-ADM-09). */
     private void savePolicy() {
         PolicyView p = view.getPolicyView();
         facade.updatePolicy(p.getCancelDelayLimit(), p.getFreeCancelDelayLimit(), p.getWarningBeaufortLimit(),
@@ -274,6 +293,7 @@ public class AdminController implements ActionListener {
     // Προσομοίωση (FR-SIM-01..03)
     // ------------------------------------------------------------------
 
+    /** Εκκινεί ή συνεχίζει την προσομοίωση σε {@link SwingWorker} για έως {@code maxSteps} βήματα. */
     private void runSimulation(final int maxSteps) {
         final SimulationView sv = view.getSimulationView();
         LocalDateTime from = Ui.parseDateTime(sv.getFrom());
@@ -380,6 +400,7 @@ public class AdminController implements ActionListener {
         sv.appendLog(Collections.singletonList(pause ? "=== Παύση ===" : "=== Συνέχεια ==="));
     }
 
+    /** Observer ειδοποιήσεων: καταγράφει κάθε αποστολή στο log της προσομοίωσης (FR-SIM-03). */
     private void onNotification(Notification n) {
         String to = n.getCustomer() != null ? n.getCustomer().getEmail() : n.getAgency().getCode();
         String line = "  ✉ " + n.getType() + " [" + n.getChannel() + " → " + to + "] " + n.getSailing().getId();

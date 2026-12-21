@@ -25,20 +25,21 @@ import gr.tuc.tuclines.model.users.Customer;
 import gr.tuc.tuclines.persistence.dao.DAOFactory;
 
 /**
- * Step 7 demo: small test data with known amounts, then the 5 reports of one day
- * are written to data/out/ and read back. Run it from the project root (no network).
- * Exits with code 1 if any check fails.
+ * Επίδειξη Βήματος 7: μικρά δεδομένα δοκιμής με γνωστά ποσά, έπειτα εγγραφή των 5 αναφορών
+ * μίας ημέρας στον φάκελο data/out/ και επαλήθευση ανάγνωσης. Εκτελείται από τη ρίζα του project (χωρίς δίκτυο).
+ * Τερματίζει με κωδικό εξόδου 1 αν αποτύχει οποιοσδήποτε έλεγχος.
  */
 public class ReportGeneratorDemo {
 
     private static int failures = 0;
 
+    /** Εκτελεί τα σενάρια επίδειξης για τη δημιουργία και επαλήθευση των ημερήσιων αναφορών CSV. */
     public static void main(String[] args) {
         try {
             LocalDate day = LocalDate.of(2027, 7, 6);
             DAOFactory dao = DAOFactory.getDAOFactory();
 
-            // one ship with no cabins, two sailings: DS1 departs on the day, DS2 the day after
+            // Ένα πλοίο χωρίς καμπίνες, δύο δρομολόγια: DS1 αναχωρεί την ίδια ημέρα, DS2 την επόμενη
             Port a = new Port("DPA", "Demo port A");
             Port b = new Port("DPB", "Demo port B");
             Ship ship = new Ship("DSH", "Demo ship", 100, 50, 20, 10, 5, 0);
@@ -52,19 +53,19 @@ public class ReportGeneratorDemo {
                     "6900000000", NotificationChannel.EMAIL);
             LocalDateTime before = LocalDateTime.of(day.minusDays(1), LocalTime.of(9, 0));
 
-            // web booking: 30 deck seats, paid 120.00, refund 40.00 (reason with a comma)
+            // Διαδικτυακή κράτηση (web): 30 θέσεις καταστρώματος, πληρωμή 120.00, επιστροφή 40.00 (αιτία με κόμμα)
             Booking web = Booking.forCustomer("DREP01", s1, customer, SalesChannel.WEB, before);
             web.reserve(SeatCategory.DECK, 30);
             new FinancialTransaction(TransactionType.PAYMENT, 120.00, at(day, 10), null, "PAY-1", web, null);
             new FinancialTransaction(TransactionType.REFUND, 40.00, at(day, 15), "partial, test", "REF-1", web, null);
 
-            // office booking: paid 70.00 the day before (not in the reports) and 50.00 on the day, then reversed
+            // Κράτηση εκδοτηρίου: πληρωμή 70.00 την προηγούμενη ημέρα (εκτός αναφορών) και 50.00 την ημέρα της αναφοράς, έπειτα αντιλογισμός (reversed)
             Booking office = Booking.forCustomer("DREP02", s1, customer, SalesChannel.BOOKING_OFFICE, before);
             new FinancialTransaction(TransactionType.PAYMENT, 70.00, before, null, "PAY-0", office, null);
             FinancialTransaction pay2 = new FinancialTransaction(TransactionType.PAYMENT, 50.00, at(day, 11), null, "PAY-2", office, null);
             pay2.reverse(at(day, 13), "wrong amount");
 
-            // agency booking: 5 cars, charge 200.00, commission 16.00, then a settlement of 100.00 with no booking
+            // Κράτηση πρακτορείου: 5 αυτοκίνητα, χρέωση 200.00, προμήθεια 16.00, έπειτα εξόφληση 100.00 χωρίς κράτηση
             Agency agency = new Agency("DAGR", "Demo agency, Chania", 0.08, 10_000, 0);
             Booking ag = Booking.forAgency("DREP03", s1, agency, "DAGR-0001", before);
             ag.reserve(VehicleType.CAR, 5);

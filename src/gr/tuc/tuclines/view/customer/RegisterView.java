@@ -26,6 +26,7 @@ public class RegisterView extends JPanel {
     JRadioButton sms, mail, inApp;
     JButton registerButton, backButton;
 
+    /** Δημιουργεί τη φόρμα εγγραφής νέου πελάτη. */
     public RegisterView() {
         setLayout(new BorderLayout());
         setBorder(new EmptyBorder(20, 120, 20, 120));
@@ -64,6 +65,7 @@ public class RegisterView extends JPanel {
         add(buttons, BorderLayout.SOUTH);
     }
 
+    // Getters στοιχείων εγγραφής
     public String getFullName() {
         return (name.getText().trim() + " " + surname.getText().trim()).trim();
     }
@@ -87,6 +89,7 @@ public class RegisterView extends JPanel {
         return mail.isSelected() ? NotificationChannel.EMAIL : NotificationChannel.IN_APP;
     }
 
+    /** Καθαρίζει όλα τα πεδία της φόρμας εγγραφής και επαναφέρει το προεπιλεγμένο κανάλι. */
     public void clear() {
         name.setText("");
         surname.setText("");
@@ -96,6 +99,7 @@ public class RegisterView extends JPanel {
         inApp.setSelected(true);
     }
 
+    /** Συνδέει παρατηρητή στα κουμπιά εγγραφής και επιστροφής. */
     public void addButtonObserver(ActionListener listener) {
         registerButton.addActionListener(listener);
         backButton.addActionListener(listener);

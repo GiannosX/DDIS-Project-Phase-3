@@ -56,6 +56,8 @@ public class WeatherPolicyEngine {
                     freeCancellationAllowed;
         }
 
+        // Getters, equals, hashCode και toString του αποτελέσματος
+
         public boolean cancelledNow() {
 
             return cancelledNow;
@@ -456,6 +458,9 @@ public class WeatherPolicyEngine {
         clearSailingData(sailing);
     }
 
+    /**
+     * Καθαρισμός των αποθηκευμένων δεδομένων ενός δρομολογίου.
+     */
     private void clearSailingData(Sailing sailing) {
 
         departureBeforeDelay.remove(sailing);

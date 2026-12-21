@@ -7,8 +7,8 @@ import gr.tuc.tuclines.model.booking.Booking;
 import gr.tuc.tuclines.model.policy.BusinessRules;
 
 /**
- * [Lab 8 — Strategy] Cancellation by the customer or the agency (BR-04): 90% of the fare more
- * than 7 days before, 50% from 7 days to 24 hours, 0% after. The fee is not refunded.
+ * [Lab 8 — Strategy] Ακύρωση από τον πελάτη ή το πρακτορείο (BR-04): 90% του ναύλου
+ * για περισσότερες από 7 ημέρες πριν, 50% από 7 ημέρες έως 24 ώρες, 0% αργότερα. Το τέλος δεν επιστρέφεται.
  */
 public class StandardRefundStrategy implements RefundStrategy {
 
@@ -22,6 +22,7 @@ public class StandardRefundStrategy implements RefundStrategy {
         return 0.0;
     }
 
+    /** Υπολογίζει το ποσοστό επιστροφής ανάλογα με τον υπολειπόμενο χρόνο έως την αναχώρηση. */
     private static double rate(Duration untilDeparture) {
         if (untilDeparture.compareTo(Duration.ofDays(7)) > 0) {
             return BusinessRules.REFUND_MORE_THAN_7_DAYS;

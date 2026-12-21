@@ -10,19 +10,20 @@ import gr.tuc.tuclines.model.finance.PaymentMethod;
 import gr.tuc.tuclines.model.notification.Notification;
 import gr.tuc.tuclines.model.notification.NotificationChannel;
 
-/** «entity» Customer — a customer with an account (FR-CUST-01..03). */
+/** «entity» Customer — εγγεγραμμένος πελάτης με λογαριασμό (FR-CUST-01..03). */
 public class Customer extends User {
 
     private String mobile;
     private NotificationChannel notificationChannel;
 
-    /** Customer 1 ◆— stores — 0..* PaymentMethod */
+    /** Συσχέτιση: Customer 1 ◆— αποθηκεύει — 0..* PaymentMethod */
     private final List<PaymentMethod> paymentMethods = new ArrayList<>();
-    /** Customer 0..1 — makes — 0..* Booking */
+    /** Συσχέτιση: Customer 0..1 — πραγματοποιεί — 0..* Booking */
     private final List<Booking> bookings = new ArrayList<>();
-    /** Customer 0..1 — receives — 0..* Notification */
+    /** Συσχέτιση: Customer 0..1 — λαμβάνει — 0..* Notification */
     private final List<Notification> notifications = new ArrayList<>();
 
+    /** Δημιουργεί πελάτη με στοιχεία επικοινωνίας και προτιμώμενο κανάλι ειδοποιήσεων. */
     public Customer(String fullName, String email, String plainPassword,
                     String mobile, NotificationChannel notificationChannel) {
         super(fullName, email, plainPassword);
@@ -30,7 +31,7 @@ public class Customer extends User {
         this.notificationChannel = Objects.requireNonNull(notificationChannel, "notificationChannel");
     }
 
-    /** Stores a payment method in the profile (FR-CUST-02). */
+    /** Αποθηκεύει μια μέθοδο πληρωμής στο προφίλ του πελάτη (FR-CUST-02). */
     public void addPaymentMethod(PaymentMethod method) {
         if (!method.isValid()) {
             throw new IllegalArgumentException("Invalid payment details");
@@ -38,16 +39,17 @@ public class Customer extends User {
         paymentMethods.add(method);
     }
 
+    /** Αφαιρεί μια αποθηκευμένη μέθοδο πληρωμής από το προφίλ. */
     public boolean removePaymentMethod(PaymentMethod method) {
         return paymentMethods.remove(method);
     }
 
-    /** The customer's bookings (FR-CUST-03). */
+    /** Επιστρέφει τις κρατήσεις του πελάτη (FR-CUST-03). */
     public List<Booking> getBookings() {
         return Collections.unmodifiableList(bookings);
     }
 
-    /** Called by the Booking constructor. */
+    /** Καλείται από τον constructor της {@link Booking}. */
     public void addBooking(Booking booking) {
         if (booking.getCustomer() != this) {
             throw new IllegalArgumentException("The booking belongs to another customer");
@@ -57,26 +59,28 @@ public class Customer extends User {
         }
     }
 
-    /** Called by {@link Booking#discard()}. */
+    /** Καλείται από τη μέθοδο {@link Booking#discard()}. */
     public void removeBooking(Booking booking) {
         bookings.remove(booking);
     }
 
-    /** Called by the Notification constructor. */
+    /** Καλείται από τον constructor της {@link Notification}. */
     public void addNotification(Notification notification) {
         if (!notifications.contains(notification)) {
             notifications.add(notification);
         }
     }
 
+    // Getters
     public String getMobile() { return mobile; }
     public NotificationChannel getNotificationChannel() { return notificationChannel; }
     public List<PaymentMethod> getPaymentMethods() { return Collections.unmodifiableList(paymentMethods); }
     public List<Notification> getNotifications() { return Collections.unmodifiableList(notifications); }
 
+    /** Ορίζει και επικυρώνει τον αριθμό κινητού τηλεφώνου. */
     public final void setMobile(String mobile) {
-        // ADDITION (NFR-10, not in the class diagram): empty mobile allowed, for the 4 legacy customers of PELATES.DAT without one.
-        // Registration (FR-CUST-01) must still ask for a mobile.
+        // ΠΡΟΣΘΗΚΗ (NFR-10, δεν υπάρχει στο διάγραμμα κλάσεων): επιτρέπεται κενό κινητό, για τους 4 παλαιούς πελάτες του PELATES.DAT που δεν διαθέτουν.
+        // Η εγγραφή (FR-CUST-01) εξακολουθεί να απαιτεί αριθμό κινητού.
         if (mobile == null || mobile.isEmpty()) {
             this.mobile = null;
             return;

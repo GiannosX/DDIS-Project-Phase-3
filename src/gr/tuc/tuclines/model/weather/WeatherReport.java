@@ -6,24 +6,25 @@ import java.util.Objects;
 import gr.tuc.tuclines.model.fleet.Port;
 
 /**
- * «entity» WeatherReport — common internal bulletin, whatever the provider is
- * (MeteoSub Pro or EMY). The conversion is done in the adapters.
+ * «entity» WeatherReport — κοινό εσωτερικό δελτίο καιρού, ανεξάρτητα από τον πάροχο
+ * (MeteoSub Pro ή EMY). Η μετατροπή γίνεται στους adapters.
  */
 public class WeatherReport {
 
-    /** ADDITION (not in the diagram): bulletin_id / kodikos, to avoid duplicates and for supersedes. */
+    /** ΠΡΟΣΘΗΚΗ (δεν υπάρχει στο διάγραμμα): bulletin_id / kodikos, για αποφυγή διπλοτύπων και για αντικατάσταση (supersedes). */
     private final String bulletinId;
-    /** ADDITION (not in the diagram): valid_from / isxys_apo. A ban can be issued before it is valid. */
+    /** ΠΡΟΣΘΗΚΗ (δεν υπάρχει στο διάγραμμα): valid_from / isxys_apo. Ένα απαγορευτικό μπορεί να εκδοθεί πριν αρχίσει να ισχύει. */
     private final LocalDateTime validFrom;
 
     private final Port port;
     private final LocalDateTime receivedAt;
-    /** Wind force 0-12 Bf, or -1 when the bulletin is a ban without a forecast. */
+    /** Ένταση ανέμου 0-12 Bf, ή -1 όταν το δελτίο είναι απαγορευτικό χωρίς πρόγνωση. */
     private final int windForceBf;
     private final boolean sailingBan;
-    /** End of validity of the bulletin (valid_to). For a ban: the end of the ban. */
+    /** Λήξη ισχύος του δελτίου (valid_to). Για απαγορευτικό: η λήξη του απαγορευτικού. */
     private final LocalDateTime banEndsAt;
 
+    /** Δημιουργεί δελτίο καιρού επικυρώνοντας το διάστημα ισχύος και την κλίμακα Beaufort. */
     public WeatherReport(String bulletinId, Port port, LocalDateTime receivedAt, LocalDateTime validFrom,
                          LocalDateTime banEndsAt, int windForceBf, boolean sailingBan) {
         this.bulletinId = Objects.requireNonNull(bulletinId, "bulletinId");
@@ -41,21 +42,22 @@ public class WeatherReport {
         this.sailingBan = sailingBan;
     }
 
-    /** Is the bulletin valid at time {@code at}? */
+    /** Ελέγχει αν το δελτίο ισχύει τη χρονική στιγμή {@code at}. */
     public boolean isValidAt(LocalDateTime at) {
         return !at.isBefore(validFrom) && at.isBefore(banEndsAt);
     }
 
-    /** Active sailing ban at time {@code at}. */
+    /** Ελέγχει αν υπάρχει ενεργό απαγορευτικό απόπλου τη χρονική στιγμή {@code at}. */
     public boolean isBanActiveAt(LocalDateTime at) {
         return sailingBan && isValidAt(at);
     }
 
-    /** The forecast reaches or exceeds the limit (e.g. 8 Bf for a notification, 7 Bf for the Aradaina). */
+    /** Ελέγχει αν η πρόγνωση φτάνει ή υπερβαίνει το όριο (π.χ. 8 Bf για ειδοποίηση, 7 Bf για το Αράδαινα). */
     public boolean exceedsLimit(int beaufortLimit) {
         return !sailingBan && windForceBf >= beaufortLimit;
     }
 
+    // Getters
     public String getBulletinId() { return bulletinId; }
     public Port getPort() { return port; }
     public LocalDateTime getReceivedAt() { return receivedAt; }

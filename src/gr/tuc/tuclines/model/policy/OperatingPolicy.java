@@ -1,31 +1,33 @@
 package gr.tuc.tuclines.model.policy;
 
 /**
- * «entity» OperatingPolicy — the limits the administrator sets without changing code
- * (FR-ADM-04, FR-ADM-09). One shared setting for the whole system: Singleton.
+ * «entity» OperatingPolicy — τα όρια που ρυθμίζει ο διαχειριστής χωρίς αλλαγή κώδικα
+ * (FR-ADM-04, FR-ADM-09). Μία κοινή ρύθμιση για όλο το σύστημα: Singleton.
  */
 public final class OperatingPolicy {
 
     private static final OperatingPolicy INSTANCE = new OperatingPolicy();
 
-    /** Minutes: delay >= limit -> automatic cancellation of the sailing (BR-05, FR-OPS-03). */
+    /** Λεπτά: καθυστέρηση >= όριο -> αυτόματη ακύρωση του δρομολογίου (BR-05, FR-OPS-03). */
     private int cancelDelayLimit = 180;
-    /** Minutes: delay >= limit -> the customer may cancel with 100% + fee (BR-05, FR-PAY-04). */
+    /** Λεπτά: καθυστέρηση >= όριο -> ο πελάτης μπορεί να ακυρώσει με επιστροφή 100% + πάγιο τέλος (BR-05, FR-PAY-04). */
     private int freeCancelDelayLimit = 90;
-    /** Bf: forecast >= limit -> "possible disruption" notification (BR-05, FR-OPS-05). */
+    /** Bf: πρόγνωση >= όριο -> ειδοποίηση «πιθανής διαταραχής» (BR-05, FR-OPS-05). */
     private int warningBeaufortLimit = 8;
-    /** Minutes: temporary hold of a customer's seats (FR-BK-05). */
+    /** Λεπτά: προσωρινή δέσμευση θέσεων πελάτη (FR-BK-05). */
     private int holdDuration = 15;
-    /** Priority policy for agency requests (BR-06), e.g. "FIFO". */
+    /** Πολιτική προτεραιότητας για αιτήματα πρακτορείων (BR-06), π.χ. "FIFO". */
     private String agencyPriority = "FIFO";
 
     private OperatingPolicy() {
     }
 
+    /** Επιστρέφει το μοναδικό στιγμιότυπο (Singleton) της πολιτικής λειτουργίας. */
     public static OperatingPolicy getInstance() {
         return INSTANCE;
     }
 
+    /** Επικυρώνει και ενημερώνει συγχρονισμένα τα επιχειρησιακά όρια της πολιτικής. */
     public synchronized void update(int cancelDelayLimit, int freeCancelDelayLimit,
                                     int warningBeaufortLimit, int holdDuration, String agencyPriority) {
         if (cancelDelayLimit <= 0 || freeCancelDelayLimit <= 0 || holdDuration <= 0) {
@@ -47,6 +49,7 @@ public final class OperatingPolicy {
         this.agencyPriority = agencyPriority;
     }
 
+    // Getters
     public synchronized int getCancelDelayLimit() { return cancelDelayLimit; }
     public synchronized int getFreeCancelDelayLimit() { return freeCancelDelayLimit; }
     public synchronized int getWarningBeaufortLimit() { return warningBeaufortLimit; }

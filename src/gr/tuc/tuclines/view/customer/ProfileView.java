@@ -25,6 +25,7 @@ public class ProfileView extends JPanel {
     JList<PaymentMethod> methods;
     JButton addButton, removeButton;
 
+    /** Δημιουργεί την οθόνη προφίλ πελάτη και διαχείρισης μεθόδων πληρωμής. */
     public ProfileView() {
         setLayout(new BorderLayout(8, 8));
         setBorder(new EmptyBorder(10, 10, 10, 10));
@@ -56,6 +57,7 @@ public class ProfileView extends JPanel {
         add(center, BorderLayout.CENTER);
     }
 
+    /** Εμφανίζει τα στοιχεία λογαριασμού και τις αποθηκευμένες μεθόδους πληρωμής του πελάτη. */
     public void showCustomer(Customer c) {
         fullName.setText(c.getFullName());
         email.setText(c.getEmail());
@@ -64,10 +66,12 @@ public class ProfileView extends JPanel {
         methods.setListData(c.getPaymentMethods().toArray(new PaymentMethod[0]));
     }
 
+    /** @return η επιλεγμένη μέθοδος πληρωμής από τη λίστα, ή {@code null} */
     public PaymentMethod getSelectedMethod() {
         return methods.getSelectedValue();
     }
 
+    /** Συνδέει παρατηρητή στα κουμπιά προσθήκης και διαγραφής μεθόδου πληρωμής. */
     public void addButtonObserver(ActionListener listener) {
         addButton.addActionListener(listener);
         removeButton.addActionListener(listener);

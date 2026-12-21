@@ -11,8 +11,13 @@ import gr.tuc.tuclines.integration.NetDataManager;
 import gr.tuc.tuclines.model.fleet.Port;
 import gr.tuc.tuclines.model.weather.WeatherReport;
 
+/**
+ * Δοκιμαστικό πρόγραμμα ελέγχου ισοδυναμίας των adapters καιρού
+ * ({@link MeteoSubAdapter} και {@link HnmsAdapter}).
+ */
 public class WeatherAdapterTest {
 
+    /** Εκτελεί συγκριτικούς ελέγχους μεταξύ MeteoSub και HNMS για συγκεκριμένο χρονικό διάστημα. */
     public static void main(String[] args) throws Exception {
 
         Properties config = new Properties();
@@ -96,6 +101,7 @@ public class WeatherAdapterTest {
         System.out.println("ALL WEATHER ADAPTER TESTS PASSED");
     }
 
+    /** Εκτυπώνει συνοπτικά τα δελτία καιρού ενός παρόχου. */
     private static void printReports(
             String provider,
             List<WeatherReport> reports) {
@@ -111,6 +117,7 @@ public class WeatherAdapterTest {
         }
     }
 
+    /** Ελέγχει συνθήκη δοκιμής και τερματίζει με AssertionError σε αποτυχία. */
     private static void check(
             String name, boolean condition) {
 

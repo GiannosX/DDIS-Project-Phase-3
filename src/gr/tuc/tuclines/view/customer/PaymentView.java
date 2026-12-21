@@ -56,6 +56,7 @@ public class PaymentView extends JPanel {
     private int secondsLeft;
     private final List<ActionListener> observers = new ArrayList<>();
 
+    /** Δημιουργεί την οθόνη σύνοψης κόστους, επιλογής πληρωμής και αντίστροφης μέτρησης δέσμευσης. */
     public PaymentView() {
         setLayout(new BorderLayout(8, 8));
         setBorder(new EmptyBorder(10, 10, 10, 10));
@@ -156,6 +157,7 @@ public class PaymentView extends JPanel {
         timer = new Timer(1000, e -> tick());
     }
 
+    /** Τοποθετεί στοιχεία σε μια οριζόντια γραμμή σταθερού ύψους. */
     private static JPanel row(JComponent... parts) {
         JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
         for (JComponent c : parts) {
@@ -165,6 +167,7 @@ public class PaymentView extends JPanel {
         return p;
     }
 
+    /** Ενεργοποιεί μόνο τα πεδία που αντιστοιχούν στον επιλεγμένο τρόπο πληρωμής. */
     private void updateFields() {
         boolean card = cardRadio.isSelected();
         boolean iris = irisRadio.isSelected();
@@ -177,10 +180,12 @@ public class PaymentView extends JPanel {
         saveMethod.setEnabled(card || iris);
     }
 
+    /** Ορίζει το κείμενο σύνοψης της κράτησης. */
     public void setSummary(String text) {
         summary.setText(text);
     }
 
+    /** Εμφανίζει την ανάλυση κόστους (ναύλοι, εκπτώσεις, τέλη, σύνολο). */
     public void showCost(CostBreakdown c) {
         fares.setText(Ui.money(c.fares));
         discounts.setText(c.discounts > 0 ? "− " + Ui.money(c.discounts) : Ui.money(0));
@@ -188,6 +193,7 @@ public class PaymentView extends JPanel {
         total.setText(Ui.money(c.total));
     }
 
+    /** Φορτώνει τις αποθηκευμένες μεθόδους πληρωμής και προεπιλέγει την κατάλληλη επιλογή. */
     public void setSavedMethods(List<PaymentMethod> methods) {
         savedMethods.setModel(new DefaultComboBoxModel<>(methods.toArray(new PaymentMethod[0])));
         savedRadio.setEnabled(!methods.isEmpty());
@@ -199,6 +205,7 @@ public class PaymentView extends JPanel {
         updateFields();
     }
 
+    // Getters τρόπου πληρωμής και στοιχείων φόρμας
     public String getPromoCode() {
         return promoCode.getText().trim();
     }
@@ -247,6 +254,7 @@ public class PaymentView extends JPanel {
         payButton.setText(paying ? "Πληρωμή..." : "ΠΛΗΡΩΜΗ ▶");
     }
 
+    /** Καθαρίζει όλα τα πεδία κωδικού προσφοράς και στοιχείων πληρωμής. */
     public void reset() {
         promoCode.setText("");
         cardNumber.setText("");
@@ -266,10 +274,12 @@ public class PaymentView extends JPanel {
         timer.restart();
     }
 
+    /** Σταματά το χρονόμετρο αντίστροφης μέτρησης δέσμευσης. */
     public void stopCountdown() {
         timer.stop();
     }
 
+    /** Μειώνει τον χρόνο δέσμευσης κατά 1 δευτερόλεπτο και ειδοποιεί στη λήξη. */
     private void tick() {
         secondsLeft--;
         showCountdown();
@@ -282,12 +292,14 @@ public class PaymentView extends JPanel {
         }
     }
 
+    /** Ενημερώνει την ένδειξη εναπομείναντος χρόνου (κόκκινη στο τελευταίο λεπτό). */
     private void showCountdown() {
         int s = Math.max(0, secondsLeft);
         countdown.setText(String.format("Χρόνος δέσμευσης θέσεων: %02d:%02d", s / 60, s % 60));
         countdown.setForeground(s <= 60 ? Color.RED.darker() : getForeground());
     }
 
+    /** Συνδέει παρατηρητή στα κουμπιά προσφοράς, πληρωμής, ακύρωσης και στη λήξη δέσμευσης. */
     public void addButtonObserver(ActionListener listener) {
         applyPromo.addActionListener(listener);
         payButton.addActionListener(listener);

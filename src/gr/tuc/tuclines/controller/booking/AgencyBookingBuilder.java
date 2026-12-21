@@ -12,11 +12,11 @@ import gr.tuc.tuclines.model.booking.VehicleType;
 import gr.tuc.tuclines.model.policy.BusinessRules;
 
 /**
- * «control» [Lab 9 — Builder] ConcreteBuilder, like {@code task.ProcessTaskBuilder}: makes the
- * booking of an agency RESERVE. It holds quantities per category without passengers; the
- * passengers come later with the ISSUE (FR-AGN-02, BR-06).
- * Call {@link #forAgency} and {@link #reserve} first: the setters of {@link BookingBuilder}
- * return the base type.
+ * «control» [Lab 9 — Builder] ConcreteBuilder, αντίστοιχος του {@code task.ProcessTaskBuilder}: κατασκευάζει
+ * την κράτηση ενός RESERVE πρακτορείου. Δεσμεύει ποσότητες ανά κατηγορία χωρίς επιβάτες· οι
+ * επιβάτες προστίθενται αργότερα με το ISSUE (FR-AGN-02, BR-06).
+ * Καλέστε πρώτα τις {@link #forAgency} και {@link #reserve}: οι setters της {@link BookingBuilder}
+ * επιστρέφουν τον βασικό τύπο.
  */
 public class AgencyBookingBuilder extends BookingBuilder {
 
@@ -25,24 +25,26 @@ public class AgencyBookingBuilder extends BookingBuilder {
     private final List<Map.Entry<SeatCategory, Integer>> seats = new ArrayList<>();
     private final Map<VehicleType, Integer> vehicleSpaces = new EnumMap<>(VehicleType.class);
 
+    /** Ορίζει το πρακτορείο και τον κωδικό αναφοράς (agencyRef) της κράτησης. */
     public AgencyBookingBuilder forAgency(Agency agency, String agencyRef) {
         this.agency = agency;
         this.agencyRef = agencyRef;
         return this;
     }
 
-    /** Holds {@code quantity} units of an accommodation category (cabins count as one unit each). */
+    /** Δεσμεύει {@code quantity} μονάδες κατηγορίας διαμονής (κάθε καμπίνα μετρά ως 1 μονάδα). */
     public AgencyBookingBuilder reserve(SeatCategory category, int quantity) {
         seats.add(Map.entry(category, quantity));
         return this;
     }
 
-    /** Holds {@code quantity} spaces of a vehicle type. */
+    /** Δεσμεύει {@code quantity} θέσεις ενός τύπου οχήματος. */
     public AgencyBookingBuilder reserve(VehicleType type, int quantity) {
         vehicleSpaces.merge(type, quantity, Integer::sum);
         return this;
     }
 
+    /** Δημιουργεί την HELD κράτηση πρακτορείου, ή την απορρίπτει αν αποτύχει κάποια δέσμευση. */
     @Override
     public Booking build() {
         requireSailing();

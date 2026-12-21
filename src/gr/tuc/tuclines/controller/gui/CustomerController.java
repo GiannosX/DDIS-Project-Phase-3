@@ -51,9 +51,12 @@ import gr.tuc.tuclines.view.customer.SearchView;
  */
 public class CustomerController implements ActionListener, ItemListener {
 
+    /** Κύριο παράθυρο GUI. */
     private final MainFrame view;
+    /** Facade προς τη λογική του συστήματος. */
     private final TucLinesFacade facade;
 
+    /** Ο τρέχων συνδεδεμένος πελάτης. */
     private Customer customer;
     // Το «καλάθι» της τρέχουσας κράτησης
     private Sailing sailing;
@@ -61,6 +64,12 @@ public class CustomerController implements ActionListener, ItemListener {
     private final List<VehicleData> vehicles = new ArrayList<>();
     private Booking booking;
 
+    /**
+     * Δημιουργεί τον controller πελάτη και συνδέει τους listeners όλων των οθονών του.
+     *
+     * @param view   το κεντρικό παράθυρο
+     * @param facade η πρόσοψη ({@link TucLinesFacade}) προς το σύστημα
+     */
     public CustomerController(MainFrame view, TucLinesFacade facade) {
         this.view = view;
         this.facade = facade;
@@ -95,6 +104,7 @@ public class CustomerController implements ActionListener, ItemListener {
         customer = null;
     }
 
+    /** Δρομολογεί τις ενέργειες κουμπιών από τις οθόνες εγγραφής, κράτησης, πληρωμής και προφίλ. */
     @Override
     public void actionPerformed(ActionEvent e) {
         try {
@@ -173,6 +183,7 @@ public class CustomerController implements ActionListener, ItemListener {
     // Μενού
     // ------------------------------------------------------------------
 
+    /** Μεταβαίνει στην επιλεγμένη οθόνη πελάτη, προστατεύοντας τυχόν ενεργή δέσμευση (HELD). */
     public void navigate(String command) {
         if (customer == null) {
             return;
@@ -229,6 +240,7 @@ public class CustomerController implements ActionListener, ItemListener {
     // Εγγραφή (FR-CUST-01)
     // ------------------------------------------------------------------
 
+    /** Εκτελεί την εγγραφή νέου πελάτη και μεταβαίνει στην οθόνη σύνδεσης. */
     private void register() {
         RegisterView r = view.getRegisterView();
         Customer c = facade.register(r.getFullName(), r.getEmail(), r.getPassword(), r.getMobile(), r.getChannel());
@@ -242,6 +254,7 @@ public class CustomerController implements ActionListener, ItemListener {
     // Βήματα 1–2: αναζήτηση και επιλογή (FR-BK-01)
     // ------------------------------------------------------------------
 
+    /** Εκτελεί ασύγχρονα την αναζήτηση δρομολογίων μέσω {@link SwingWorker}. */
     private void search() {
         final SearchView s = view.getSearchView();
         final gr.tuc.tuclines.model.fleet.Port from = s.getFromPort();
@@ -266,6 +279,7 @@ public class CustomerController implements ActionListener, ItemListener {
         }.execute();
     }
 
+    /** Προχωρά στο βήμα 3 με το επιλεγμένο δρομολόγιο, καθαρίζοντας προηγούμενο καλάθι. */
     private void selectSailing() {
         Sailing selected = view.getSearchView().getSelectedSailing();
         if (selected == null) {
@@ -293,6 +307,7 @@ public class CustomerController implements ActionListener, ItemListener {
         b.setCabins(cat.isCabin() ? facade.availableCabins(sailing, cat) : Collections.<Cabin>emptyList());
     }
 
+    /** Επικυρώνει και προσθέτει επιβάτη στη λίστα της τρέχουσας κράτησης. */
     private void addPassenger() {
         BookingView b = view.getBookingView();
         if (passengers.size() >= BusinessRules.MAX_PASSENGERS_PER_BOOKING) {
@@ -319,6 +334,7 @@ public class CustomerController implements ActionListener, ItemListener {
         b.clearPassengerForm();
     }
 
+    /** Αφαιρεί επιλεγμένο επιβάτη και αναπροσαρμόζει τους δείκτες οδηγών στα οχήματα. */
     private void removePassenger() {
         int i = view.getBookingView().getSelectedPassengerIndex();
         if (i < 0) {
@@ -341,6 +357,7 @@ public class CustomerController implements ActionListener, ItemListener {
         view.getBookingView().showVehicles(vehicles);
     }
 
+    /** Επικυρώνει και προσθέτει όχημα με επιλεγμένο οδηγό από τη λίστα επιβατών. */
     private void addVehicle() {
         BookingView b = view.getBookingView();
         int driver = b.getDriverIndex();
@@ -389,6 +406,7 @@ public class CustomerController implements ActionListener, ItemListener {
         view.showCustomerScreen(MainFrame.PAYMENT, 4, "Σύνοψη & πληρωμή");
     }
 
+    /** Δημιουργεί σύνοψη κειμένου με επιβάτες, καμπίνες και οχήματα για την οθόνη πληρωμής. */
     private static String summary(Booking b) {
         Sailing s = b.getSailing();
         StringBuilder sb = new StringBuilder();
@@ -411,6 +429,7 @@ public class CustomerController implements ActionListener, ItemListener {
     // Βήμα 4: πληρωμή (FR-BK-03, FR-PAY-01)
     // ------------------------------------------------------------------
 
+    /** Εφαρμόζει κωδικό προσφοράς στην ενεργή κράτηση (BR-02) και ενημερώνει το κόστος. */
     private void applyPromo() {
         String code = view.getPaymentView().getPromoCode();
         if (code.isEmpty()) {
@@ -470,6 +489,7 @@ public class CustomerController implements ActionListener, ItemListener {
         return false;
     }
 
+    /** Εκτελεί ασύγχρονα την πληρωμή σε {@link SwingWorker} και εμφανίζει τα e-tickets. */
     private void pay() {
         final PaymentView p = view.getPaymentView();
         final PaymentMethod method = chosenMethod();
@@ -549,6 +569,7 @@ public class CustomerController implements ActionListener, ItemListener {
     // Οι κρατήσεις μου: ακύρωση (FR-PAY-02, FR-PAY-04, BR-04)
     // ------------------------------------------------------------------
 
+    /** Ακυρώνει την επιλεγμένη πληρωμένη κράτηση σε {@link SwingWorker} μετά από επιβεβαίωση επιστροφής. */
     private void cancelBooking() {
         final Booking b = view.getMyBookingsView().getSelectedBooking();
         if (b == null) {
@@ -644,6 +665,7 @@ public class CustomerController implements ActionListener, ItemListener {
         return s == null || s.isEmpty() ? null : s;
     }
 
+    /** Εξάγει το φιλικό προς τον χρήστη μήνυμα σφάλματος από τυχόν {@link ExecutionException}. */
     static String cause(Exception ex) {
         Throwable t = ex instanceof ExecutionException && ex.getCause() != null ? ex.getCause() : ex;
         return UserMessages.of(t);

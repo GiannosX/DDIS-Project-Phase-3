@@ -15,31 +15,35 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Encrypts the personal data that the file DAOs write: names, emails, mobiles, identity cards,
- * plates and card numbers (NFR-08). The other fields of the files stay readable.
+ * Κρυπτογραφεί τα προσωπικά δεδομένα που γράφουν τα file DAOs: ονόματα, emails, κινητά τηλέφωνα,
+ * ταυτότητες, πινακίδες και αριθμούς καρτών (NFR-08). Τα υπόλοιπα πεδία των αρχείων παραμένουν αναγνώσιμα.
  * <p>
- * AES-GCM with a key that is made once and stays in {@code config/db.key}. The key must not be
- * given together with the files (it is in .gitignore). Without it they cannot be read.
+ * Χρησιμοποιεί AES-GCM με ένα κλειδί που δημιουργείται μία φορά και παραμένει στο {@code config/db.key}.
+ * Το κλειδί δεν πρέπει να διανέμεται μαζί με τα αρχεία (βρίσκεται στο .gitignore). Χωρίς αυτό δεν μπορούν να διαβαστούν.
  */
 final class PersonalData {
 
+    // Διαδρομή αρχείου κλειδιού και παράμετροι κρυπτογράφησης AES-GCM
     private static final File KEY_FILE = new File("config/db.key");
     private static final int KEY_BYTES = 32;
     private static final int IV_BYTES = 12;
     private static final int TAG_BITS = 128;
 
+    /** Προσωρινή μνήμη (cache) του συμμετρικού κλειδιού. */
     private static byte[] key;
 
+    /** Βοηθητική κλάση — δεν επιτρέπεται η δημιουργία αντικειμένων. */
     private PersonalData() {
     }
 
+    /** Κρυπτογραφεί μια συμβολοσειρά προσωπικών δεδομένων με AES-GCM. */
     static String encrypt(String plain) {
         if (plain == null) {
             return null;
         }
         try {
-            // The iv comes from the text itself (HMAC), so the same text gives the same result and
-            // a file whose record did not change is not written again.
+            // Το IV προέρχεται από το ίδιο το κείμενο (HMAC), ώστε το ίδιο κείμενο να δίνει το ίδιο αποτέλεσμα
+            // και να μην ξαναγράφεται ένα αρχείο του οποίου η εγγραφή δεν άλλαξε.
             byte[] iv = Arrays.copyOf(hmac(plain), IV_BYTES);
             byte[] secret = cipher(Cipher.ENCRYPT_MODE, iv).doFinal(plain.getBytes(StandardCharsets.UTF_8));
             byte[] all = Arrays.copyOf(iv, IV_BYTES + secret.length);
@@ -50,6 +54,7 @@ final class PersonalData {
         }
     }
 
+    /** Αποκρυπτογραφεί μια κρυπτογραφημένη συμβολοσειρά προσωπικών δεδομένων. */
     static String decrypt(String encrypted) {
         if (encrypted == null) {
             return null;
@@ -64,7 +69,7 @@ final class PersonalData {
         }
     }
 
-    /** A name for the file of a person that does not show who it is. */
+    /** Δημιουργεί ένα ανώνυμο όνομα αρχείου (fingerprint) για ένα άτομο, χωρίς να αποκαλύπτεται η ταυτότητά του. */
     static String fingerprint(String plain) {
         try {
             StringBuilder hex = new StringBuilder();
@@ -77,18 +82,21 @@ final class PersonalData {
         }
     }
 
+    /** Υπολογίζει το HMAC-SHA256 του κειμένου για ντετερμινιστικό IV και fingerprint. */
     private static byte[] hmac(String plain) throws GeneralSecurityException {
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(key(), "HmacSHA256"));
         return mac.doFinal(plain.getBytes(StandardCharsets.UTF_8));
     }
 
+    /** Αρχικοποιεί το AES/GCM/NoPadding cipher για κρυπτογράφηση ή αποκρυπτογράφηση. */
     private static Cipher cipher(int mode, byte[] iv) throws GeneralSecurityException {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(mode, new SecretKeySpec(key(), "AES"), new GCMParameterSpec(TAG_BITS, iv));
         return cipher;
     }
 
+    /** Φορτώνει το συμμετρικό κλειδί από το {@code config/db.key} ή το δημιουργεί αν δεν υπάρχει. */
     private static synchronized byte[] key() {
         if (key == null) {
             try {

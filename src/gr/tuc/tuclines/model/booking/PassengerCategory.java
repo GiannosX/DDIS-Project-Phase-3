@@ -4,8 +4,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * «entity» PassengerCategory — discount category (BR-01). The names are the same as
- * the discountCategory of the Agency Service.
+ * «entity» PassengerCategory — κατηγορία έκπτωσης επιβάτη (BR-01). Τα ονόματα ταυτίζονται με
+ * το πεδίο discountCategory του Agency Service.
  */
 public class PassengerCategory {
 
@@ -25,17 +25,19 @@ public class PassengerCategory {
     private double discountRate;
     private boolean requiresDocument;
 
+    /** Constructor κατηγορίας επιβάτη με ποσοστό έκπτωσης και απαίτηση δικαιολογητικού. */
     public PassengerCategory(String name, double discountRate, boolean requiresDocument) {
         this.name = Objects.requireNonNull(name, "name");
         setDiscountRate(discountRate);
         this.requiresDocument = requiresDocument;
     }
 
+    /** Επιστρέφει τη λίστα των προκαθορισμένων κατηγοριών επιβάτη. */
     public static List<PassengerCategory> defaults() {
         return DEFAULTS;
     }
 
-    /** Lookup by the Agency Service name, e.g. "RESIDENT". Unknown name -> IllegalArgumentException. */
+    /** Αναζήτηση βάσει του ονόματος του Agency Service, π.χ. "RESIDENT". Άγνωστο όνομα -> IllegalArgumentException. */
     public static PassengerCategory byName(String name) {
         return DEFAULTS.stream()
                 .filter(c -> c.name.equals(name))
@@ -43,7 +45,7 @@ public class PassengerCategory {
                 .orElseThrow(() -> new IllegalArgumentException("Unknown passenger category: " + name));
     }
 
-    /** The student discount applies only to deck and seats (BR-01). */
+    /** Η φοιτητική έκπτωση ισχύει μόνο για κατάστρωμα (DECK) και αεροπορικές θέσεις (SEAT) (BR-01). */
     public boolean appliesToSeat(SeatCategory seat) {
         if (isStudent()) {
             return seat == SeatCategory.DECK || seat == SeatCategory.SEAT;
@@ -51,6 +53,7 @@ public class PassengerCategory {
         return true;
     }
 
+    // Βοηθητικές μέθοδοι ελέγχου κατηγορίας, getters και setters
     public boolean isInfant() { return "INFANT".equals(name); }
     public boolean isStudent() { return "STUDENT".equals(name); }
     public boolean isResident() { return "RESIDENT".equals(name); }
@@ -60,6 +63,7 @@ public class PassengerCategory {
     public boolean isRequiresDocument() { return requiresDocument; }
     public void setRequiresDocument(boolean requiresDocument) { this.requiresDocument = requiresDocument; }
 
+    /** Ορίζει το ποσοστό έκπτωσης (0–1) με έλεγχο εγκυρότητας. */
     public final void setDiscountRate(double discountRate) {
         if (discountRate < 0 || discountRate > 1) {
             throw new IllegalArgumentException("The discount rate is 0-1");

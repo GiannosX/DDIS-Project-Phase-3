@@ -19,6 +19,7 @@ public class AccountController {
     private final CustomerDAO customerDAO;
     private Customer currentCustomer;
 
+    /** Δημιουργεί τον controller χρησιμοποιώντας το {@link CustomerDAO} από το {@link DAOFactory}. */
     public AccountController(DAOFactory daoFactory) {
         this.customerDAO = Objects.requireNonNull(daoFactory, "daoFactory").getCustomerDAO();
     }
@@ -53,10 +54,13 @@ public class AccountController {
         return Optional.empty();
     }
 
+    // Διαχείριση τρέχουσας συνεδρίας πελάτη
+    /** Αποσυνδέει τον τρέχοντα πελάτη. */
     public void logout() {
         this.currentCustomer = null;
     }
 
+    /** Επιστρέφει τον συνδεδεμένο πελάτη, ή null αν δεν υπάρχει ενεργή σύνδεση. */
     public Customer getCurrentCustomer() {
         return currentCustomer;
     }
@@ -68,6 +72,7 @@ public class AccountController {
         customerDAO.storeCustomer(customer);
     }
 
+    /** Αφαιρεί αποθηκευμένη μέθοδο πληρωμής από το προφίλ του πελάτη. */
     public boolean removePaymentMethod(Customer customer, PaymentMethod method) {
         requireAccess(customer);
         boolean removed = customer.removePaymentMethod(method);
@@ -92,6 +97,7 @@ public class AccountController {
         return customer.getBookings();
     }
 
+    /** Αναζητά πελάτη βάσει email (case-insensitive). */
     public Optional<Customer> findByEmail(String email) {
         if (email == null || email.isBlank()) {
             return Optional.empty();

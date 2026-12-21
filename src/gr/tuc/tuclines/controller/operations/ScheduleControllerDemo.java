@@ -25,17 +25,18 @@ import gr.tuc.tuclines.model.users.Customer;
 import gr.tuc.tuclines.persistence.dao.DAOFactory;
 
 /**
- * Step 6 demo: runs every method of ScheduleController on small test data (no network).
- * NotificationService and PaymentController are still stubs, so their calls only print a line.
- * Exits with code 1 if any check fails.
+ * Επίδειξη Βήματος 6: εκτελεί κάθε μέθοδο του {@link ScheduleController} σε μικρά δεδομένα δοκιμής (χωρίς δίκτυο).
+ * Τα NotificationService και PaymentController χρησιμοποιούνται ως stubs, οπότε οι κλήσεις τους εκτυπώνουν μόνο μία γραμμή.
+ * Τερματίζει με κωδικό εξόδου 1 αν αποτύχει οποιοσδήποτε έλεγχος.
  */
 public class ScheduleControllerDemo {
 
     private static int failures = 0;
 
+    /** Εκτελεί τα σενάρια επίδειξης για τις λειτουργίες διαχείρισης προγράμματος. */
     public static void main(String[] args) {
         try {
-            // test data, stored through the DAOs (codes that the legacy files do not use)
+            // Δεδομένα δοκιμής, αποθηκευμένα μέσω των DAOs (κωδικοί που δεν χρησιμοποιούνται από τα legacy αρχεία)
             DAOFactory dao = DAOFactory.getDAOFactory();
             Port a = new Port("DPA", "Demo port A");
             Port b = new Port("DPB", "Demo port B");
@@ -56,8 +57,8 @@ public class ScheduleControllerDemo {
             ScheduleController controller = new ScheduleController(new NotificationService(), new PaymentController());
 
             System.out.println("--- FR-ADM-01: bulk creation from a template (Prototype)");
-            LocalDate from = LocalDate.of(2027, 7, 5);   // a Monday
-            LocalDate to = LocalDate.of(2027, 7, 11);    // the Sunday after
+            LocalDate from = LocalDate.of(2027, 7, 5);   // Δευτέρα
+            LocalDate to = LocalDate.of(2027, 7, 11);    // η επόμενη Κυριακή
             List<Sailing> created = controller.createSailings("DT1", "DT9", LocalTime.of(10, 0), from, to);
             check("4 sailings (Mon, Wed, Fri, Sun)", created.size() == 4);
             Sailing s = dao.getSailingDAO().loadSailing("DT9-20270705");
@@ -74,7 +75,7 @@ public class ScheduleControllerDemo {
             check("period with end before start is rejected",
                     controller.createSailings("DT1", "DT7", LocalTime.of(9, 0), to, from).isEmpty());
 
-            // bookings on DT9-20270705: 30 deck seats (customer) and 5 cars (agency)
+            // Κρατήσεις στο DT9-20270705: 30 θέσεις καταστρώματος (πελάτης) και 5 αυτοκίνητα (πρακτορείο)
             LocalDateTime now = LocalDateTime.of(2027, 7, 1, 12, 0);
             Customer customer = new Customer("Demo Customer", "demo.customer@example.gr", "password123",
                     "6900000000", NotificationChannel.EMAIL);

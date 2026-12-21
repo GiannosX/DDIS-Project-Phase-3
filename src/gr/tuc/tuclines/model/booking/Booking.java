@@ -21,8 +21,8 @@ import gr.tuc.tuclines.model.schedule.Sailing;
 import gr.tuc.tuclines.model.users.Customer;
 
 /**
- * «entity» Booking — booking of a customer or an agency. The transition methods follow the
- * Booking state machine (8b). A transition that is not allowed throws IllegalStateException.
+ * «entity» Booking — κράτηση πελάτη ή πρακτορείου. Οι μέθοδοι μετάβασης ακολουθούν
+ * το state machine της Booking (8b). Μη επιτρεπτή μετάβαση προκαλεί IllegalStateException.
  */
 public class Booking {
 
@@ -33,31 +33,31 @@ public class Booking {
     private final SalesChannel salesChannel;
     private double totalAmount;
 
-    /** Booking 0..* — made for — 1 Sailing */
+    /** Booking 0..* — αφορά — 1 Sailing */
     private final Sailing sailing;
-    /** Customer 0..1 — makes — 0..* Booking (null for a ticket office sale without an account, or for an agency) */
+    /** Customer 0..1 — πραγματοποιεί — 0..* Booking (null για πώληση από εκδοτήριο χωρίς λογαριασμό, ή για πρακτορείο) */
     private final Customer customer;
-    /** Agency 0..1 — makes — 0..* Booking */
+    /** Agency 0..1 — πραγματοποιεί — 0..* Booking */
     private final Agency agency;
-    /** Booking 0..* — uses — 0..1 PromoCode */
+    /** Booking 0..* — χρησιμοποιεί — 0..1 PromoCode */
     private PromoCode promoCode;
 
-    /** ADDITION (not in the diagram): agencyRef. ISSUE/CANCEL refer to the booking with it. */
+    /** ΠΡΟΣΘΗΚΗ (εκτός διαγράμματος): agencyRef. Τα ISSUE/CANCEL αναφέρονται στην κράτηση μέσω αυτού. */
     private final String agencyRef;
     /**
-     * ADDITION (not in the diagram): quantities held by an agency RESERVE. The RESERVE
-     * gives categories and quantities without passengers. The passengers come later with the ISSUE,
-     * which refers to a line of the RESERVE by its position, so the lines are kept as they came.
+     * ΠΡΟΣΘΗΚΗ (εκτός διαγράμματος): ποσότητες που δεσμεύονται από ένα RESERVE πρακτορείου. Το RESERVE
+     * δίνει κατηγορίες και ποσότητες χωρίς επιβάτες. Οι επιβάτες έρχονται αργότερα με το ISSUE,
+     * το οποίο αναφέρεται σε γραμμή του RESERVE βάσει θέσης, οπότε οι γραμμές διατηρούνται με τη σειρά τους.
      */
     private final List<Map.Entry<SeatCategory, Integer>> reservedLines = new ArrayList<>();
     private final Map<VehicleType, Integer> reservedVehicles = new EnumMap<>(VehicleType.class);
 
-    /** Booking 1 ◆— includes — 1..* Passenger */
+    /** Booking 1 ◆— περιλαμβάνει — 1..* Passenger */
     private final List<Passenger> passengers = new ArrayList<>();
-    /** Booking 1 ◆— includes — 0..* Vehicle */
+    /** Booking 1 ◆— περιλαμβάνει — 0..* Vehicle */
     private final List<Vehicle> vehicles = new ArrayList<>();
     private final List<Ticket> tickets = new ArrayList<>();
-    /** FinancialTransaction 0..* — concerns — 0..1 Booking */
+    /** FinancialTransaction 0..* — αφορά — 0..1 Booking */
     private final List<FinancialTransaction> transactions = new ArrayList<>();
 
     private Booking(String code, Sailing sailing, Customer customer, Agency agency, String agencyRef,
@@ -79,7 +79,7 @@ public class Booking {
         }
     }
 
-    /** Booking from the web site or the ticket office. Held for holdDuration minutes (FR-BK-05). */
+    /** Κράτηση από τον ιστότοπο (WEB) ή το εκδοτήριο (BOOKING_OFFICE). Δεσμεύεται για holdDuration λεπτά (FR-BK-05). */
     public static Booking forCustomer(String code, Sailing sailing, Customer customer,
                                       SalesChannel channel, LocalDateTime now) {
         if (channel == SalesChannel.AGENCY) {
@@ -92,7 +92,7 @@ public class Booking {
         return new Booking(code, sailing, customer, null, null, channel, now, hold);
     }
 
-    /** Agency booking: expires 24 hours later, or 6 hours before departure if that is earlier (BR-06). */
+    /** Κράτηση πρακτορείου: λήγει 24 ώρες αργότερα, ή 6 ώρες πριν την αναχώρηση αν αυτό συμβαίνει νωρίτερα (BR-06). */
     public static Booking forAgency(String code, Sailing sailing, Agency agency, String agencyRef, LocalDateTime now) {
         Objects.requireNonNull(agency, "agency");
         if (agencyRef == null || agencyRef.isBlank()) {
@@ -105,16 +105,16 @@ public class Booking {
     }
 
     // ------------------------------------------------------------------
-    // [Lab 7 — DAO] Used only by the FsBookingDao, to make a booking again from its file
+    // [Lab 7 — DAO] Χρησιμοποιείται μόνο από το FsBookingDao, για ανακατασκευή κράτησης από το αρχείο της
     // ------------------------------------------------------------------
 
-    /** The booking as Held. The DAO adds its contents and then calls {@link #restoreState}. */
+    /** Δημιουργεί την κράτηση σε κατάσταση HELD. Το DAO προσθέτει τα περιεχόμενά της και έπειτα καλεί {@link #restoreState}. */
     public static Booking restore(String code, Sailing sailing, Customer customer, Agency agency, String agencyRef,
                                   SalesChannel channel, LocalDateTime createdAt, LocalDateTime holdExpiresAt) {
         return new Booking(code, sailing, customer, agency, agencyRef, channel, createdAt, holdExpiresAt);
     }
 
-    /** A ticket with the amounts it was issued with. Exactly one of passenger and vehicle is given. */
+    /** Επαναφέρει ένα εισιτήριο με τα ποσά με τα οποία εκδόθηκε. Δίνεται ακριβώς ένα εκ των passenger ή vehicle. */
     public void restoreTicket(String number, Passenger passenger, Vehicle vehicle,
                               double fare, double discount, double fee, TicketStatus ticketStatus) {
         Ticket ticket = passenger != null
@@ -124,15 +124,17 @@ public class Booking {
         tickets.add(ticket);
     }
 
+    /** Επαναφέρει την τελική κατάσταση και το συνολικό ποσό της κράτησης κατά τη φόρτωση από το DAO. */
     public void restoreState(BookingStatus status, double totalAmount) {
         this.status = Objects.requireNonNull(status, "status");
         this.totalAmount = totalAmount;
     }
 
     // ------------------------------------------------------------------
-    // Contents of the booking (only in Held)
+    // Περιεχόμενα της κράτησης (μόνο σε κατάσταση HELD)
     // ------------------------------------------------------------------
 
+    /** Προσθέτει επιβάτη στην κράτηση ενόσω βρίσκεται σε κατάσταση HELD (BR-03). */
     public void addPassenger(Passenger passenger) {
         requireStatus(BookingStatus.HELD, "addPassenger");
         if (passengers.size() >= BusinessRules.MAX_PASSENGERS_PER_BOOKING) {
@@ -142,6 +144,7 @@ public class Booking {
         passengers.add(passenger);
     }
 
+    /** Προσθέτει όχημα στην κράτηση εφόσον ο οδηγός είναι έγκυρος επιβάτης της (BR-03). */
     public void addVehicle(Vehicle vehicle) {
         requireStatus(BookingStatus.HELD, "addVehicle");
         Passenger driver = vehicle.getDriver();
@@ -152,7 +155,7 @@ public class Booking {
             problem = "An infant cannot be a driver";
         }
         if (problem != null) {
-            driver.setDrivenVehicle(null); // the vehicle is rejected: the passenger is no longer its driver
+            driver.setDrivenVehicle(null); // το όχημα απορρίπτεται: ο επιβάτης δεν είναι πλέον οδηγός του
             throw new IllegalArgumentException(problem);
         }
         vehicle.attachTo(this);
@@ -160,9 +163,9 @@ public class Booking {
     }
 
     /**
-     * Removes the passengers and vehicles of a Held booking. Used when building or issuing it
-     * fails half-way, so that the booking goes back to how it was before (an agency RESERVE
-     * keeps its quantities).
+     * Αφαιρεί τους επιβάτες και τα οχήματα μιας κράτησης HELD. Χρησιμοποιείται όταν η κατασκευή ή η έκδοσή της
+     * αποτύχει στη μέση, ώστε η κράτηση να επιστρέψει στην προηγούμενη κατάσταση (ένα RESERVE πρακτορείου
+     * διατηρεί τις ποσότητές του).
      */
     public void clearContents() {
         requireStatus(BookingStatus.HELD, "clearContents");
@@ -178,8 +181,8 @@ public class Booking {
     }
 
     /**
-     * Throws away a Held booking that was never completed (e.g. its builder failed): it releases
-     * its contents and leaves the sailing, the customer and the agency, so it holds no seats.
+     * Απορρίπτει μια κράτηση HELD που δεν ολοκληρώθηκε ποτέ (π.χ. απέτυχε ο builder της): αποδεσμεύει
+     * τα περιεχόμενά της και την αφαιρεί από το δρομολόγιο, τον πελάτη και το πρακτορείο, ώστε να μην δεσμεύει θέσεις.
      */
     public void discard() {
         requireStatus(BookingStatus.HELD, "discard");
@@ -194,7 +197,7 @@ public class Booking {
         status = BookingStatus.EXPIRED;
     }
 
-    /** Agency RESERVE: holds a quantity per category, without passengers. */
+    /** RESERVE πρακτορείου: δεσμεύει ποσότητα ανά κατηγορία θέσης, χωρίς επιβάτες. */
     public void reserve(SeatCategory category, int quantity) {
         requireStatus(BookingStatus.HELD, "reserve");
         if (quantity <= 0) {
@@ -203,6 +206,7 @@ public class Booking {
         reservedLines.add(Map.entry(category, quantity));
     }
 
+    /** RESERVE πρακτορείου: δεσμεύει ποσότητα οχημάτων ανά τύπο. */
     public void reserve(VehicleType type, int quantity) {
         requireStatus(BookingStatus.HELD, "reserve");
         if (quantity <= 0) {
@@ -217,10 +221,10 @@ public class Booking {
     }
 
     // ------------------------------------------------------------------
-    // Amounts
+    // Ποσά
     // ------------------------------------------------------------------
 
-    /** Total: fares after discounts + fee per ticket (FR-BK-02, FR-BK-03). */
+    /** Σύνολο: ναύλοι μετά τις εκπτώσεις + τέλος ανά εισιτήριο (FR-BK-02, FR-BK-03). */
     public double calculateTotal() {
         double sum = 0;
         for (Passenger p : passengers) {
@@ -233,7 +237,7 @@ public class Booking {
         return totalAmount;
     }
 
-    /** The sum of the fees (not refunded when the customer cancels, BR-04). */
+    /** Το άθροισμα των τελών έκδοσης (δεν επιστρέφονται όταν ακυρώνει ο πελάτης, BR-04). */
     public double totalFees() {
         double fees = passengers.stream().mapToDouble(Passenger::fee).sum()
                 + vehicles.size() * BusinessRules.TICKET_FEE;
@@ -241,8 +245,8 @@ public class Booking {
     }
 
     /**
-     * The amount still paid for: the tickets that are not cancelled. It is smaller than the
-     * total after an agency partial CANCEL. Before the payment it is the total.
+     * Το ποσό που εξακολουθεί να είναι πληρωμένο: τα εισιτήρια που δεν έχουν ακυρωθεί. Είναι μικρότερο
+     * από το totalAmount μετά από μερική ακύρωση (CANCEL) πρακτορείου. Πριν την πληρωμή ισούται με το totalAmount.
      */
     public double activeAmount() {
         if (tickets.isEmpty()) {
@@ -251,7 +255,7 @@ public class Booking {
         return BusinessRules.round2(activeTickets().mapToDouble(Ticket::finalPrice).sum());
     }
 
-    /** The fees of the tickets that are not cancelled (before the payment: all the fees). */
+    /** Τα τέλη των εισιτηρίων που δεν έχουν ακυρωθεί (πριν την πληρωμή: όλα τα τέλη). */
     public double activeFees() {
         if (tickets.isEmpty()) {
             return totalFees();
@@ -260,10 +264,10 @@ public class Booking {
     }
 
     // ------------------------------------------------------------------
-    // Transitions (Booking state machine)
+    // Μεταβάσεις (Booking state machine)
     // ------------------------------------------------------------------
 
-    /** Held -> Paid: issues e-tickets for every passenger and vehicle (FR-BK-09). */
+    /** HELD -> PAID: εκδίδει e-tickets για κάθε επιβάτη και όχημα (FR-BK-09). */
     public void confirmPayment(LocalDateTime now) {
         requireStatus(BookingStatus.HELD, "confirmPayment");
         if (isExpired(now)) {
@@ -273,7 +277,7 @@ public class Booking {
             throw new IllegalStateException("The booking needs at least one passenger (BR-03)");
         }
         calculateTotal();
-        // [Lab 6 — Factory] the TicketFactory decides which Ticket subclass each passenger and vehicle gets
+        // [Lab 6 — Factory] το TicketFactory αποφασίζει ποια υποκλάση Ticket λαμβάνει κάθε επιβάτης και όχημα
         for (int i = 0; i < passengers.size(); i++) {
             tickets.add(TicketFactory.createTicket(code + "-P" + (i + 1), passengers.get(i)));
         }
@@ -283,20 +287,21 @@ public class Booking {
         status = BookingStatus.PAID;
     }
 
+    /** Ελέγχει αν έχει λήξει η δέσμευση (hold) της κράτησης τη δεδομένη χρονική στιγμή. */
     public boolean isExpired(LocalDateTime now) {
         return status == BookingStatus.HELD && !now.isBefore(holdExpiresAt);
     }
 
-    /** Held -> Expired: releases the seats. */
+    /** HELD -> EXPIRED: αποδεσμεύει τις θέσεις. */
     public void expire() {
         requireStatus(BookingStatus.HELD, "expire");
         status = BookingStatus.EXPIRED;
     }
 
     /**
-     * Paid -> Cancelled: by the customer or the agency, or because the company cancelled the sailing.
-     * The refund is calculated before this call, by the RefundStrategy of the PaymentController.
-     * Also allowed from Held, for an agency CANCEL before the ISSUE (not in 8b).
+     * PAID -> CANCELLED: από τον πελάτη ή το πρακτορείο, ή επειδή η εταιρεία ακύρωσε το δρομολόγιο.
+     * Η επιστροφή χρημάτων (refund) υπολογίζεται πριν από αυτή την κλήση, από τη RefundStrategy του PaymentController.
+     * Επιτρέπεται επίσης από HELD, για CANCEL πρακτορείου πριν το ISSUE (εκτός του 8b).
      */
     public void cancel() {
         if (status != BookingStatus.PAID && status != BookingStatus.HELD) {
@@ -307,8 +312,8 @@ public class Booking {
     }
 
     /**
-     * ADDITION (not in the diagram): Paid -> Completed or NoShow when the ship departs.
-     * Completed if at least one passenger boarded.
+     * ΠΡΟΣΘΗΚΗ (εκτός διαγράμματος): PAID -> COMPLETED ή NO_SHOW κατά τον απόπλου του πλοίου.
+     * Γίνεται COMPLETED αν επιβιβάστηκε τουλάχιστον ένας επιβάτης.
      */
     public void onSailingDeparted() {
         requireStatus(BookingStatus.PAID, "onSailingDeparted");
@@ -317,18 +322,18 @@ public class Booking {
     }
 
     // ------------------------------------------------------------------
-    // Capacity
+    // Χωρητικότητα
     // ------------------------------------------------------------------
 
-    /** Does it hold seats in the stock of the sailing? (Held or Paid) */
+    /** Ελέγχει αν η κράτηση δεσμεύει θέσεις στο απόθεμα του δρομολογίου (HELD ή PAID). */
     public boolean holdsCapacity() {
         return status == BookingStatus.HELD || status == BookingStatus.PAID;
     }
 
     /**
-     * Units of the category: seats, or cabins for CABIN_2/CABIN_4 (one cabin = one unit).
-     * In a Paid booking only the passengers whose ticket is not cancelled count, and the
-     * quantities of the agency RESERVE no longer count: the ISSUE turned them into tickets.
+     * Μονάδες της κατηγορίας: θέσεις, ή καμπίνες για CABIN_2/CABIN_4 (μία καμπίνα = μία μονάδα).
+     * Σε κράτηση PAID μετρούν μόνο οι επιβάτες των οποίων το εισιτήριο δεν έχει ακυρωθεί, και οι
+     * ποσότητες του RESERVE πρακτορείου δεν μετρούν πλέον: το ISSUE τις μετέτρεψε σε εισιτήρια.
      */
     public int unitsOf(SeatCategory category) {
         List<Passenger> counted = status == BookingStatus.PAID ? getActivePassengers() : passengers;
@@ -357,6 +362,7 @@ public class Booking {
         return Math.max(fromPassengers, getReservedSeats().getOrDefault(category, 0));
     }
 
+    /** Επιστρέφει τις μονάδες οχημάτων ανά τύπο που δεσμεύει η κράτηση. */
     public int unitsOf(VehicleType type) {
         List<Vehicle> counted = status == BookingStatus.PAID ? getActiveVehicles() : vehicles;
         int fromVehicles = (int) counted.stream().filter(v -> v.getType() == type).count();
@@ -366,7 +372,7 @@ public class Booking {
         return Math.max(fromVehicles, reservedVehicles.getOrDefault(type, 0));
     }
 
-    /** The passengers whose ticket is not cancelled (all of them before the payment). */
+    /** Οι επιβάτες των οποίων το εισιτήριο δεν έχει ακυρωθεί (όλοι πριν την πληρωμή). */
     public List<Passenger> getActivePassengers() {
         List<Passenger> active = new ArrayList<>();
         for (Passenger p : passengers) {
@@ -377,7 +383,7 @@ public class Booking {
         return Collections.unmodifiableList(active);
     }
 
-    /** The vehicles whose ticket is not cancelled (all of them before the payment). */
+    /** Τα οχήματα των οποίων το εισιτήριο δεν έχει ακυρωθεί (όλα πριν την πληρωμή). */
     public List<Vehicle> getActiveVehicles() {
         List<Vehicle> active = new ArrayList<>();
         for (Vehicle v : vehicles) {
@@ -388,7 +394,7 @@ public class Booking {
         return Collections.unmodifiableList(active);
     }
 
-    /** The total quantity that the RESERVE holds in each category. */
+    /** Η συνολική ποσότητα που δεσμεύει το RESERVE σε κάθε κατηγορία θέσης. */
     public Map<SeatCategory, Integer> getReservedSeats() {
         Map<SeatCategory, Integer> totals = new EnumMap<>(SeatCategory.class);
         for (Map.Entry<SeatCategory, Integer> line : reservedLines) {
@@ -411,6 +417,7 @@ public class Booking {
         return tickets.stream().filter(t -> t.getStatus() != TicketStatus.CANCELLED);
     }
 
+    /** Καταχωρεί οικονομική συναλλαγή που αφορά την κράτηση. */
     public void addTransaction(FinancialTransaction transaction) {
         if (transaction.getBooking() != this) {
             throw new IllegalArgumentException("The transaction concerns another booking");
@@ -430,6 +437,7 @@ public class Booking {
         return new IllegalStateException("Transition " + transition + "() not allowed from " + status + " (" + code + ")");
     }
 
+    // Getters της κράτησης
     public String getCode() { return code; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getHoldExpiresAt() { return holdExpiresAt; }

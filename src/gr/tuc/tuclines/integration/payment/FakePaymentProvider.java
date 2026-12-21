@@ -7,6 +7,8 @@ import gr.tuc.tuclines.model.finance.PaymentMethod;
 /** Προσομοιωμένος πάροχος: εγκρίνει κάθε έγκυρη μέθοδο. */
 public class FakePaymentProvider implements PaymentProvider {
 
+    // ---- Υλοποίηση PaymentProvider ----
+
     @Override
     public String charge(PaymentMethod method, double amount, String bookingCode) {
         return method.isValid() && amount > 0 ? "PAY-" + UUID.randomUUID() : null;
