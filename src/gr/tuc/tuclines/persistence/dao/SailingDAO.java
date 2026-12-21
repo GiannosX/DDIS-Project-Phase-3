@@ -9,7 +9,6 @@ import gr.tuc.tuclines.model.schedule.Sailing;
  * Κλειδί: sailingId, π.χ. T101-20270706 (ReadMe §3.1).
  */
 public interface SailingDAO {
-    // TODO: ειδικά ερωτήματα, π.χ. αναζήτηση κατά ημερομηνία ή λιμένα
 
     /** Φορτώνει όλα τα αποθηκευμένα δρομολόγια (Sailing). */
     List<Sailing> loadSailings();

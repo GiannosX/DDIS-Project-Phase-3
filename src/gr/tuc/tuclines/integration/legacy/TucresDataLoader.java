@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import gr.tuc.tuclines.integration.GatewayException;
 import gr.tuc.tuclines.integration.NetDataManager;
 import gr.tuc.tuclines.model.agency.Agency;
 import gr.tuc.tuclines.model.fleet.Port;
@@ -44,7 +45,7 @@ public class TucresDataLoader {
         for (String name : FILES) {
             try {
                 texts.put(name, gateway.getLegacyExport(name));
-            } catch (NetDataManager.GatewayException e) {
+            } catch (GatewayException e) {
                 log.add(name + ": could not download (" + e.getMessage() + ")");
             }
         }

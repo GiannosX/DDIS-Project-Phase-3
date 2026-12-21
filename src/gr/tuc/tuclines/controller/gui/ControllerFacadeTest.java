@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 
 import gr.tuc.tuclines.controller.notification.NotificationService;
+import gr.tuc.tuclines.controller.payment.PaymentAttempt;
 import gr.tuc.tuclines.integration.agency.AgencyService;
 import gr.tuc.tuclines.integration.payment.FakePaymentProvider;
 import gr.tuc.tuclines.integration.weather.WeatherService;
@@ -144,7 +145,7 @@ public class ControllerFacadeTest {
         check("cost = 2 x 44 + 85 + 3 x 1.50", facade.cost(b1).total == 177.5 && facade.cost(b1).tickets == 3);
         check("unknown promo code", !facade.applyPromo(b1, "NOPE"));
         check("TUC10 lowers the total", facade.applyPromo(b1, "tuc10") && facade.cost(b1).total < 177.5);
-        facade.pay(b1, card);
+        pay(facade, b1, card);
         check("paid with 3 tickets", b1.getStatus() == BookingStatus.PAID && b1.getTickets().size() == 3);
         check("one e-ticket notification", count(sent, NotificationType.E_TICKET) == 1);
         check("sale declared once", agencyService.sales.size() == 1);
@@ -159,7 +160,7 @@ public class ControllerFacadeTest {
 
         // ---- Ακύρωση από τον πελάτη (BR-04: > 7 ημέρες → 90% του ναύλου) ----
         Booking b3 = facade.hold(demo, dec10, two.subList(0, 1), NO_VEHICLES);
-        facade.pay(b3, card);
+        pay(facade, b3, card);
         double preview = facade.refundPreview(b3);
         check("refund preview is 90% of 44", preview == 39.6);
         check("refund equals the preview", facade.cancelBooking(b3) == preview && b3.getStatus() == BookingStatus.CANCELLED);
@@ -206,7 +207,7 @@ public class ControllerFacadeTest {
                 () -> facade.updatePolicy(60, 90, 8, 15, "FIFO"));
 
         Booking b4 = facade.hold(demo, dec10, two.subList(0, 1), NO_VEHICLES);
-        facade.pay(b4, card);
+        pay(facade, b4, card);
         facade.delaySailing(dec10, dec10.getScheduledDeparture().plusMinutes(100));
         check("delay of 100' gives a full refund", dec10.getStatus() == SailingStatus.DELAYED
                 && facade.refundPreview(b4) == 45.5);
@@ -273,7 +274,7 @@ public class ControllerFacadeTest {
         check("it goes on after resume", facade.currentTime().equals(START.plusHours(22)));
 
         Booking b5 = facade.hold(demo, dec3, two.subList(0, 1), NO_VEHICLES);
-        facade.pay(b5, card);
+        pay(facade, b5, card);
         List<String> log = stepUntil(facade, LocalDateTime.of(2026, 12, 3, 10, 0));
         check("daily reports are written at the end of each day",
                 log.contains("  Ημερήσιες αναφορές 01/12 στον φάκελο data/out")
@@ -315,6 +316,14 @@ public class ControllerFacadeTest {
             } catch (InterruptedException e) {
                 return;
             }
+        }
+    }
+
+    /** Πληρωμή με την αποθηκευμένη κάρτα: ο FakePaymentProvider την εγκρίνει αμέσως. */
+    private static void pay(ControllerFacade facade, Booking booking, PaymentMethod card) {
+        PaymentAttempt attempt = facade.startPayment(booking, card, "123");
+        if (attempt.getState() != PaymentAttempt.State.PAID) {
+            throw new IllegalStateException("Payment of " + booking.getCode() + ": " + attempt.getMessage());
         }
     }
 

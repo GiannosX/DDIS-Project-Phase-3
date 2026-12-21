@@ -19,8 +19,8 @@ import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 
+import gr.tuc.tuclines.integration.GatewayException;
 import gr.tuc.tuclines.integration.NetDataManager;
-import gr.tuc.tuclines.integration.NetDataManager.GatewayException;
 import gr.tuc.tuclines.model.fleet.Port;
 import gr.tuc.tuclines.model.weather.WeatherReport;
 
@@ -34,9 +34,6 @@ public class HnmsAdapter implements WeatherService {
     private static final DateTimeFormatter FORMAT =
             DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm")
                     .withResolverStyle(ResolverStyle.STRICT);
-
-    /** Πόσες φορές ζητείται ξανά μια απάντηση που δεν διαβάζεται (κομμένη ή άκυρη). */
-    private static final int MAX_ATTEMPTS = 3;
 
     private final NetDataManager gateway;
     private final Function<String, Port> ports;
@@ -70,40 +67,23 @@ public class HnmsAdapter implements WeatherService {
                     "Invalid time interval.");
         }
 
-        // Ανάκτηση και έλεγχος μέσα στην ίδια επανάληψη: μια κομμένη ή
-        // άκυρη απάντηση δεν επεξεργάζεται ποτέ μερικώς (οδηγός §5).
+        // Ο έλεγχος γίνεται μέσα στην επανάληψη του NetDataManager: μια κομμένη ή άκυρη
+        // απάντηση δεν επεξεργάζεται ποτέ μερικώς, και ζητείται ξανά εκεί (οδηγός §6).
+        // Αν αποτύχουν όλες οι προσπάθειες, το διάστημα ζητείται ξανά στο επόμενο βήμα.
 
-        Exception lastError = null;
-
-        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-
-            String body = gateway.getHnmsDeltia(
-                    from.format(FORMAT),
-                    to.format(FORMAT));
-
-            try {
-
-                return parseReports(body, from, to);
-
-            } catch (Exception e) {
-
-                lastError = e;
-
-                System.err.println(
-                        "Invalid HNMS response (attempt "
-                        + attempt + "/" + MAX_ATTEMPTS + "): "
-                        + e.getMessage());
-            }
-        }
-
-        // Όπως μια βλάβη της υπηρεσίας: το διάστημα ζητείται ξανά στο επόμενο βήμα.
-
-        throw new GatewayException(
-                "Invalid HNMS response: "
-                + lastError.getMessage(),
-                200,
-                true,
-                lastError);
+        return gateway.getHnmsDeltia(
+                from.format(FORMAT),
+                to.format(FORMAT),
+                body -> {
+                    try {
+                        return parseReports(body, from, to);
+                    } catch (RuntimeException e) {
+                        throw e;
+                    } catch (Exception e) {
+                        throw new IllegalArgumentException(
+                                "Invalid HNMS XML: " + e.getMessage(), e);
+                    }
+                });
     }
 
     /**

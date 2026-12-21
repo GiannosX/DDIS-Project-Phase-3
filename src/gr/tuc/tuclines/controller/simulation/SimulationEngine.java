@@ -15,7 +15,7 @@ import gr.tuc.tuclines.controller.operations.CheckInController;
 import gr.tuc.tuclines.controller.operations.WeatherPolicyEngine;
 import gr.tuc.tuclines.controller.payment.PaymentController;
 import gr.tuc.tuclines.controller.notification.NotificationService;
-import gr.tuc.tuclines.integration.NetDataManager.GatewayException;
+import gr.tuc.tuclines.integration.GatewayException;
 import gr.tuc.tuclines.integration.weather.WeatherBulletin;
 import gr.tuc.tuclines.integration.weather.WeatherService;
 import gr.tuc.tuclines.model.booking.Booking;

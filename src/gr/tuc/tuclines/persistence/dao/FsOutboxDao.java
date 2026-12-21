@@ -5,10 +5,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** [Lab 7 — DAO] File implementation, like {@code FsRecipeDao}: one file per outbox. */
+/** [Lab 7 — DAO] Υλοποίηση αρχείων, όπως η {@code FsRecipeDao}: ένα αρχείο για κάθε outbox. */
 public class FsOutboxDao extends FsDao<FsOutboxDao.Pending> implements OutboxDAO {
 
-    /** One outbox: its name and the messages waiting in it. */
+    /** Ένα outbox: το όνομά του και τα μηνύματα που περιμένουν σε αυτό. */
     static final class Pending {
         private final String name;
         private final List<Map<String, Object>> messages;

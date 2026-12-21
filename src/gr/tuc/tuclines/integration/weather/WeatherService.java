@@ -4,7 +4,7 @@ package gr.tuc.tuclines.integration.weather;
 import java.time.LocalDateTime;
 import java.util.List;
 
-import gr.tuc.tuclines.integration.NetDataManager.GatewayException;
+import gr.tuc.tuclines.integration.GatewayException;
 import gr.tuc.tuclines.model.weather.WeatherReport;
 
 /**

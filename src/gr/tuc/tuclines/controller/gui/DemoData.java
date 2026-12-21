@@ -1,6 +1,7 @@
 package gr.tuc.tuclines.controller.gui;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 
 import gr.tuc.tuclines.model.finance.PaymentMethod;
 import gr.tuc.tuclines.model.finance.PaymentType;
@@ -59,7 +60,10 @@ public final class DemoData {
         facade.register("Γιώργος Δημητρίου", "demo@tuclines.gr", "demo12345", "6912345678",
                 NotificationChannel.IN_APP);
         Customer demo = facade.loginCustomer("demo@tuclines.gr", "demo12345");
-        facade.addPaymentMethod(demo, new PaymentMethod(PaymentType.CARD, "4111 1111 1111 1111"));
+        // Δοκιμαστικά στοιχεία του οδηγού §5.1: η κάρτα εγκρίνεται αμέσως, το κινητό IRIS στον 3ο έλεγχο.
+        facade.addPaymentMethod(demo, new PaymentMethod(PaymentType.CARD, "4000 0000 0000 0002",
+                "GIORGOS DIMITRIOU", YearMonth.of(2030, 12)));
+        facade.addPaymentMethod(demo, new PaymentMethod(PaymentType.IRIS, "6912345601"));
         facade.logout();
     }
 }

@@ -9,32 +9,24 @@ import gr.tuc.plh302.mock.MockServerException;
  * Το ΜΟΝΑΔΙΚΟ σημείο του συστήματος που βλέπει τον MockServerClient.
  * Κάθε κλήση περνά από retry: ξαναδοκιμάζει μόνο σε transient σφάλματα
  * (timeout, 5xx, 408, 429) και σε άκυρο σώμα απάντησης.
- * Οι adapters (καιρός, πρακτορεία, legacy) χτίζονται πάνω σε αυτή την κλάση.
+ * <p>
+ * Ο έλεγχος του σώματος γίνεται μέσα στην ίδια επανάληψη: ο adapter δίνει τον {@link Reader} του,
+ * που πετά εξαίρεση όταν το σώμα δεν διαβάζεται (κομμένο ή άκυρο), και η κλήση ξαναγίνεται εδώ.
+ * Έτσι υπάρχει ένα μόνο όριο προσπαθειών (retry.maxAttempts) και οι adapters δεν ξαναδοκιμάζουν.
+ * <p>
+ * Στις χρεώσεις και στις επιστροφές χρημάτων κάθε επανάληψη στέλνει το ίδιο Idempotency-Key
+ * (PelagosPay) ή τον ίδιο monadikos_kodikos (ErmisGate), άρα δεν χρεώνει δεύτερη φορά (οδηγός §5.1).
+ * Οι adapters (καιρός, πρακτορεία, πληρωμές, legacy) χτίζονται πάνω σε αυτή την κλάση.
  */
 public class NetDataManager {
 
-    /** Αποτυχία μετά από όλες τις προσπάθειες, ή μη επαναλήψιμο σφάλμα (4xx). */
-    public static class GatewayException extends Exception {
-        private static final long serialVersionUID = 1L;
-        private final int status;
-        private final boolean isTransient;
-
-        /** Δημιουργεί εξαίρεση gateway με μήνυμα, HTTP status, ένδειξη transient και αιτία. */
-        public GatewayException(String message, int status, boolean isTransient, Throwable cause) {
-            super(message, cause);
-            this.status = status;
-            this.isTransient = isTransient;
-        }
-
-        public int getStatus() { return status; }
-
-        /** true: δοκιμάστε ξανά σε επόμενο βήμα. false: λάθος στο δικό μας αίτημα. */
-        public boolean isTransient() { return isTransient; }
-
-        /** Το σώμα της απάντησης του server, π.χ. {"detail": "..."} σε 422, ή null. */
-        public String getBody() {
-            return getCause() instanceof MockServerException ? ((MockServerException) getCause()).getBody() : null;
-        }
+    /**
+     * Διαβάζει και ελέγχει το σώμα μιας απάντησης. Για άκυρο ή κομμένο σώμα πετά RuntimeException
+     * (π.χ. IllegalArgumentException), ώστε η κλήση να ξαναγίνει.
+     */
+    @FunctionalInterface
+    public interface Reader<T> {
+        T read(String body);
     }
 
     @FunctionalInterface
@@ -42,13 +34,10 @@ public class NetDataManager {
         String run() throws MockServerException;
     }
 
-    private static final Predicate<String> JSON_BODY =
-            body -> body != null && body.trim().startsWith("{") && body.trim().endsWith("}");
-    private static final Predicate<String> JSON_ARRAY =
-            body -> body != null && body.trim().startsWith("[") && body.trim().endsWith("]");
-    private static final Predicate<String> XML_BODY =
-            body -> body != null && body.trim().startsWith("<") && body.trim().endsWith(">");
-    private static final Predicate<String> ANY_BODY = body -> body != null;
+    private static final Reader<String> JSON_BODY = shape(
+            body -> body.trim().startsWith("{") && body.trim().endsWith("}"));
+    private static final Reader<String> JSON_ARRAY = shape(
+            body -> body.trim().startsWith("[") && body.trim().endsWith("]"));
 
     private final MockServerClient client;
     private final int maxAttempts;
@@ -66,69 +55,138 @@ public class NetDataManager {
     }
 
     // ---- Ρυθμίσεις ομάδας ----
-    public String getTeam() throws GatewayException { return call(client::getTeam, JSON_BODY); }
+    public String getTeam() throws GatewayException { return call("getTeam", client::getTeam, JSON_BODY); }
     /** Λίστα JSON ([...]), όχι αντικείμενο. */
-    public String getScenarios() throws GatewayException { return call(client::getScenarios, JSON_ARRAY); }
+    public String getScenarios() throws GatewayException { return call("getScenarios", client::getScenarios, JSON_ARRAY); }
     public String setSession(String scenario, String anchor) throws GatewayException {
-        return call(() -> client.setSession(scenario, anchor), JSON_BODY);
+        return call("setSession", () -> client.setSession(scenario, anchor), JSON_BODY);
     }
-    public String resetRun() throws GatewayException { return call(client::resetRun, JSON_BODY); }
+    public String resetRun() throws GatewayException { return call("resetRun", client::resetRun, JSON_BODY); }
 
     // ---- Παλιό πρόγραμμα ----
-    public String listLegacyExports() throws GatewayException { return call(client::listLegacyExports, JSON_BODY); }
+    public String listLegacyExports() throws GatewayException {
+        return call("listLegacyExports", client::listLegacyExports, JSON_BODY);
+    }
     public String getLegacyExport(String fileName) throws GatewayException {
-        return call(() -> client.getLegacyExport(fileName), body -> body != null && body.contains("#EOF"));
+        return call("getLegacyExport " + fileName, () -> client.getLegacyExport(fileName),
+                shape(body -> body.contains("#EOF")));
     }
 
     // ---- Agency Service ----
     public String getTimetable(String startDate, String endDate) throws GatewayException {
-        return call(() -> client.getTimetable(startDate, endDate), JSON_BODY);
+        return call("getTimetable", () -> client.getTimetable(startDate, endDate), JSON_BODY);
     }
-    public String getAgencyRequests(String fromIso, String toIso) throws GatewayException {
-        return call(() -> client.getAgencyRequests(fromIso, toIso), JSON_BODY);
+    /** Τα αιτήματα του (from, to], διαβασμένα από τον reader του adapter μέσα στην επανάληψη. */
+    public <T> T getAgencyRequests(String fromIso, String toIso, Reader<T> reader) throws GatewayException {
+        return call("getAgencyRequests", () -> client.getAgencyRequests(fromIso, toIso), reader);
     }
     public String postResults(String resultsJson) throws GatewayException {
-        return call(() -> client.postResults(resultsJson), JSON_BODY);
+        return call("postResults", () -> client.postResults(resultsJson), JSON_BODY);
     }
     public String getResults() throws GatewayException {
-        return call(client::getResults, JSON_BODY);
+        return call("getResults", client::getResults, JSON_BODY);
     }
     public String postSalesEvents(String eventsJson) throws GatewayException {
-        return call(() -> client.postSalesEvents(eventsJson), JSON_BODY);
+        return call("postSalesEvents", () -> client.postSalesEvents(eventsJson), JSON_BODY);
     }
     public String getSalesEvents() throws GatewayException {
-        return call(client::getSalesEvents, JSON_BODY);
+        return call("getSalesEvents", client::getSalesEvents, JSON_BODY);
     }
 
     // ---- Weather Service ----
-    public String getMeteoBulletins(String fromIso, String toIso) throws GatewayException {
-        return call(() -> client.getMeteoBulletins(fromIso, toIso), JSON_BODY);
+    public <T> T getMeteoBulletins(String fromIso, String toIso, Reader<T> reader) throws GatewayException {
+        return call("getMeteoBulletins", () -> client.getMeteoBulletins(fromIso, toIso), reader);
     }
-    public String getHnmsDeltia(String apo, String eos) throws GatewayException {
-        return call(() -> client.getHnmsDeltia(apo, eos), XML_BODY);
+    public <T> T getHnmsDeltia(String apo, String eos, Reader<T> reader) throws GatewayException {
+        return call("getHnmsDeltia", () -> client.getHnmsDeltia(apo, eos), reader);
+    }
+
+    // ---- Πάροχος πληρωμών PelagosPay (JSON, ποσά σε λεπτά) ----
+
+    /** Χρέωση. Η επανάληψη στέλνει το ίδιο Idempotency-Key: ο πάροχος επιστρέφει την αρχική απάντηση. */
+    public <T> T pelagosCreateCharge(String chargeJson, String idempotencyKey, Reader<T> reader) throws GatewayException {
+        return call("pelagosCreateCharge", () -> client.pelagosCreateCharge(chargeJson, idempotencyKey), reader);
+    }
+    public <T> T pelagosGetCharge(String chargeId, Reader<T> reader) throws GatewayException {
+        return call("pelagosGetCharge", () -> client.pelagosGetCharge(chargeId), reader);
+    }
+    /** Οι χρεώσεις με αυτή την αναφορά: όταν δεν ξέρουμε αν η χρέωση έγινε (timeout, κομμένη απάντηση). */
+    public <T> T pelagosFindCharges(String reference, Reader<T> reader) throws GatewayException {
+        return call("pelagosFindCharges", () -> client.pelagosFindCharges(reference), reader);
+    }
+    public <T> T pelagosCreateRefund(String refundJson, String idempotencyKey, Reader<T> reader) throws GatewayException {
+        return call("pelagosCreateRefund", () -> client.pelagosCreateRefund(refundJson, idempotencyKey), reader);
+    }
+
+    // ---- Πάροχος πληρωμών ErmisGate (XML, κάρτες και IRIS) ----
+
+    /** Νέα πληρωμή. Η επανάληψη με τον ίδιο monadikos_kodikos επιστρέφει την ίδια συναλλαγή. */
+    public <T> T ermisCreatePayment(String pliromiXml, Reader<T> reader) throws GatewayException {
+        return call("ermisCreatePayment", () -> client.ermisCreatePayment(pliromiXml), reader);
+    }
+    /**
+     * Ένας έλεγχος κατάστασης (polling), με ΜΙΑ προσπάθεια: για IRIS κάθε κλήση μετρά ως έλεγχος,
+     * και μια αποτυχία ή κομμένη απάντηση σημαίνει «άγνωστη κατάσταση, ξανά στον επόμενο έλεγχο» (§5.4).
+     */
+    public <T> T ermisCheckPayment(String kodikos, Reader<T> reader) throws GatewayException {
+        return call("ermisGetPayment", () -> client.ermisGetPayment(kodikos), reader, 1);
+    }
+    public <T> T ermisFindPayment(String monadikosKodikos, Reader<T> reader) throws GatewayException {
+        return call("ermisFindPayment", () -> client.ermisFindPayment(monadikosKodikos), reader);
+    }
+    public <T> T ermisRefund(String kodikos, String epistrofiXml, Reader<T> reader) throws GatewayException {
+        return call("ermisRefund", () -> client.ermisRefund(kodikos, epistrofiXml), reader);
+    }
+
+    // ---- Επαναλήψεις ----
+
+    private <T> T call(String what, Call call, Reader<T> reader) throws GatewayException {
+        return call(what, call, reader, maxAttempts);
     }
 
     /**
-     * Γρήγορος έλεγχος σχήματος μόνο (κομμένο σώμα). Ο πλήρης έλεγχος δομής
-     * γίνεται στον parser του adapter, που πρέπει επίσης να πετά εξαίρεση
-     * ώστε το διάστημα (last, t] να ΜΗΝ προχωρήσει.
+     * Καλεί τον server έως {@code attempts} φορές. Μια απάντηση επιστρέφεται μόνο αν τη διάβασε ο reader:
+     * ένα κομμένο σώμα δεν επεξεργάζεται ποτέ μερικώς, και το διάστημα (last, t] ΔΕΝ προχωρά.
      */
-    private String call(Call call, Predicate<String> looksValid) throws GatewayException {
+    private <T> T call(String what, Call call, Reader<T> reader, int attempts) throws GatewayException {
         GatewayException last = null;
-        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+        for (int attempt = 1; attempt <= attempts; attempt++) {
+            String body;
             try {
-                String body = call.run();
-                if (looksValid.test(body)) {
-                    return body;
-                }
-                last = new GatewayException("Άκυρη ή κομμένη απάντηση", 200, true, null);
+                body = call.run();
             } catch (MockServerException e) {
-                last = new GatewayException(e.getMessage(), e.getStatus(), e.isTransient(), e);
+                last = new GatewayException(e.getMessage(), e.getStatus(), e.isTransient(), e.getBody(), e);
                 if (!e.isTransient()) {
                     throw last; // 4xx: δεν έχει νόημα να ξαναδοκιμάσουμε
                 }
+                log(what, attempt, attempts, e.getMessage());
+                continue;
+            }
+            try {
+                if (body == null) {
+                    throw new IllegalArgumentException("Κενή απάντηση");
+                }
+                return reader.read(body);
+            } catch (RuntimeException e) {
+                last = new GatewayException(what + ": άκυρη ή κομμένη απάντηση (" + e.getMessage() + ")",
+                        200, true, body, e);
+                log(what, attempt, attempts, "άκυρη απάντηση: " + e.getMessage());
             }
         }
         throw last;
+    }
+
+    private static void log(String what, int attempt, int attempts, String message) {
+        System.err.println("[NetDataManager] " + what + " " + attempt + "/" + attempts + ": " + message);
+    }
+
+    /** Γρήγορος έλεγχος σχήματος, για απαντήσεις που τις διαβάζει αργότερα ο καλών. */
+    private static Reader<String> shape(Predicate<String> looksValid) {
+        return body -> {
+            if (!looksValid.test(body)) {
+                throw new IllegalArgumentException("Κομμένο σώμα");
+            }
+            return body;
+        };
     }
 }

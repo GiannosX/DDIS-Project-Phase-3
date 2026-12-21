@@ -8,8 +8,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
 
+import gr.tuc.tuclines.integration.GatewayException;
 import gr.tuc.tuclines.integration.NetDataManager;
-import gr.tuc.tuclines.integration.NetDataManager.GatewayException;
 import gr.tuc.tuclines.integration.Outbox;
 import gr.tuc.tuclines.model.agency.AgencyRequest;
 import gr.tuc.tuclines.model.agency.AgencyResult;
@@ -28,7 +28,6 @@ import gr.tuc.tuclines.persistence.dao.OutboxDAO;
  */
 public class MockAgencyService implements AgencyService {
 
-    private static final int MAX_PARSE_RETRIES = 3;
     private static final String RESULTS = "results";
     private static final String SALES_EVENTS = "sales-events";
 
@@ -38,9 +37,9 @@ public class MockAgencyService implements AgencyService {
     private final Outbox<Map<String, Object>> resultOutbox = new Outbox<>();
     private final Outbox<Map<String, Object>> salesEventOutbox = new Outbox<>();
     private final AtomicLong eventCounter = new AtomicLong(1);
-    /** One sending at a time: the simulation's or the background one. */
+    /** Μία αποστολή κάθε φορά: είτε της προσομοίωσης είτε αυτή στο παρασκήνιο. */
     private final Object sendLock = new Object();
-    /** The sales events are sent in the background, so that the screen that sold does not wait. */
+    /** Οι δηλώσεις πωλήσεων στέλνονται στο παρασκήνιο, ώστε η οθόνη που έκανε την πώληση να μην περιμένει. */
     private final ExecutorService background = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "agency-sales-events");
         thread.setDaemon(true);
@@ -69,7 +68,7 @@ public class MockAgencyService implements AgencyService {
         }
     }
 
-    /** Ανακτά αιτήματα πρακτορείων για το διάστημα (from, to] με retry σε άκυρο JSON. */
+    /** Ανακτά αιτήματα πρακτορείων για το διάστημα (from, to]. Το retry σε άκυρο JSON γίνεται στο NetDataManager. */
     @Override
     public List<AgencyRequest> fetchRequests(LocalDateTime from, LocalDateTime to) throws GatewayException {
         Objects.requireNonNull(from, "from");
@@ -77,19 +76,8 @@ public class MockAgencyService implements AgencyService {
         String fromIso = from.format(AgencyJsonMapper.ISO_FORMAT);
         String toIso = to.format(AgencyJsonMapper.ISO_FORMAT);
 
-        IllegalArgumentException lastParseError = null;
-        for (int attempt = 1; attempt <= MAX_PARSE_RETRIES; attempt++) {
-            String body = gateway.getAgencyRequests(fromIso, toIso);
-            try {
-                return mapper.parseRequests(body);
-            } catch (IllegalArgumentException e) {
-                lastParseError = e;
-                System.err.println("[MockAgencyService] Invalid JSON from getAgencyRequests (attempt "
-                        + attempt + "/" + MAX_PARSE_RETRIES + "): " + e.getMessage());
-            }
-        }
-        throw new GatewayException("Invalid Agency Service response after retries: " + lastParseError.getMessage(),
-                200, true, lastParseError);
+        // Το JSON διαβάζεται μέσα στην επανάληψη του NetDataManager: ένα κομμένο σώμα ζητείται ξανά εκεί.
+        return gateway.getAgencyRequests(fromIso, toIso, mapper::parseRequests);
     }
 
     /** Προσθέτει τα αποτελέσματα στο Outbox και επιχειρεί άμεση αποστολή. */
@@ -213,8 +201,8 @@ public class MockAgencyService implements AgencyService {
     }
 
     /**
-     * 400 or 422: the server says that what we sent is not valid. Sending it again cannot help,
-     * and it would hold back everything queued after it (guide §5).
+     * 400 ή 422: ο server απαντά ότι αυτό που στείλαμε δεν είναι έγκυρο. Η νέα αποστολή δεν βοηθά,
+     * και θα καθυστερούσε όλα όσα περιμένουν μετά από αυτό (οδηγός §5).
      */
     private static boolean refused(GatewayException e) {
         return !e.isTransient() && (e.getStatus() == 400 || e.getStatus() == 422);
@@ -228,7 +216,10 @@ public class MockAgencyService implements AgencyService {
         keep(outbox, pending);
     }
 
-    /** Stores what waits now. Under the outbox's own lock, so a later state is never overwritten by an older one. */
+    /**
+     * Αποθηκεύει ό,τι περιμένει τώρα, με το κλείδωμα του outbox, ώστε μια παλαιότερη κατάσταση
+     * να μη γράψει ποτέ πάνω σε νεότερη.
+     */
     private void keep(String outbox, Outbox<Map<String, Object>> pending) {
         synchronized (pending) {
             store.storePending(outbox, pending.pending());

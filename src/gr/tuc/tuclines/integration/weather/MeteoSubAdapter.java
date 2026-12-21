@@ -4,14 +4,14 @@ package gr.tuc.tuclines.integration.weather;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 
+import gr.tuc.plh302.mock.SimpleJson;
+import gr.tuc.tuclines.integration.GatewayException;
 import gr.tuc.tuclines.integration.NetDataManager;
-import gr.tuc.tuclines.integration.NetDataManager.GatewayException;
 import gr.tuc.tuclines.model.fleet.Port;
 import gr.tuc.tuclines.model.weather.WeatherReport;
 
@@ -25,9 +25,6 @@ public class MeteoSubAdapter implements WeatherService {
     private static final DateTimeFormatter FORMAT =
             DateTimeFormatter.ofPattern(
                     "uuuu-MM-dd'T'HH:mm:ss");
-
-    /** Πόσες φορές ζητείται ξανά μια απάντηση που δεν διαβάζεται (κομμένη ή άκυρη). */
-    private static final int MAX_ATTEMPTS = 3;
 
     private final NetDataManager gateway;
     private final Function<String, Port> ports;
@@ -61,40 +58,14 @@ public class MeteoSubAdapter implements WeatherService {
                     "Invalid time interval.");
         }
 
-        // Ανάκτηση και έλεγχος μέσα στην ίδια επανάληψη: μια κομμένη ή
-        // άκυρη απάντηση δεν επεξεργάζεται ποτέ μερικώς (οδηγός §5).
+        // Ο έλεγχος γίνεται μέσα στην επανάληψη του NetDataManager: μια κομμένη ή άκυρη
+        // απάντηση δεν επεξεργάζεται ποτέ μερικώς, και ζητείται ξανά εκεί (οδηγός §6).
+        // Αν αποτύχουν όλες οι προσπάθειες, το διάστημα ζητείται ξανά στο επόμενο βήμα.
 
-        Exception lastError = null;
-
-        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-
-            String body = gateway.getMeteoBulletins(
-                    from.format(FORMAT),
-                    to.format(FORMAT));
-
-            try {
-
-                return parseReports(body, from, to);
-
-            } catch (RuntimeException e) {
-
-                lastError = e;
-
-                System.err.println(
-                        "Invalid MeteoSub response (attempt "
-                        + attempt + "/" + MAX_ATTEMPTS + "): "
-                        + e.getMessage());
-            }
-        }
-
-        // Όπως μια βλάβη της υπηρεσίας: το διάστημα ζητείται ξανά στο επόμενο βήμα.
-
-        throw new GatewayException(
-                "Invalid MeteoSub response: "
-                + lastError.getMessage(),
-                200,
-                true,
-                lastError);
+        return gateway.getMeteoBulletins(
+                from.format(FORMAT),
+                to.format(FORMAT),
+                body -> parseReports(body, from, to));
     }
 
     /**
@@ -105,9 +76,7 @@ public class MeteoSubAdapter implements WeatherService {
             LocalDateTime from,
             LocalDateTime to) {
 
-        JsonParser parser = new JsonParser(json);
-
-        Object parsed = parser.parse();
+        Object parsed = SimpleJson.parse(json);
 
         if (!(parsed instanceof Map<?, ?>)) {
 
@@ -192,9 +161,11 @@ public class MeteoSubAdapter implements WeatherService {
 
             wind = -1;
 
-        } else if (windValue instanceof Integer) {
+        } else if (windValue instanceof Long
+                && (Long) windValue >= Integer.MIN_VALUE
+                && (Long) windValue <= Integer.MAX_VALUE) {
 
-            wind = (Integer) windValue;
+            wind = ((Long) windValue).intValue();
 
         } else {
 
@@ -268,315 +239,5 @@ public class MeteoSubAdapter implements WeatherService {
         }
 
         return text;
-    }
-
-    /**
-     * Βοηθητική κλάση ανάγνωσης JSON.
-     * Χρησιμοποιείται για τη μορφή δεδομένων του Mock Server
-     * χωρίς να απαιτείται εξωτερική βιβλιοθήκη.
-     */
-    private static class JsonParser {
-
-        private final String source;
-        private int pos;
-
-        JsonParser(String source) {
-
-            this.source = Objects.requireNonNull(source);
-            this.pos = 0;
-        }
-
-        Object parse() {
-
-            Object result = value();
-
-            spaces();
-
-            if (pos != source.length()) {
-
-                throw invalid();
-            }
-
-            return result;
-        }
-
-        private Object value() {
-
-            spaces();
-
-            if (pos >= source.length()) {
-
-                throw invalid();
-            }
-
-            char c = source.charAt(pos);
-
-            switch (c) {
-
-                case '{':
-                    return object();
-
-                case '[':
-                    return array();
-
-                case '"':
-                    return string();
-
-                case 'n':
-                    return literal("null", null);
-
-                case 't':
-                    return literal("true", true);
-
-                case 'f':
-                    return literal("false", false);
-
-                default:
-                    return number();
-            }
-        }
-
-        private Map<String, Object> object() {
-
-            expect('{');
-
-            Map<String, Object> result = new HashMap<>();
-
-            if (take('}')) {
-
-                return result;
-            }
-
-            do {
-
-                String key = string();
-
-                expect(':');
-
-                if (result.containsKey(key)) {
-
-                    throw invalid();
-                }
-
-                Object fieldValue = value();
-
-                result.put(key, fieldValue);
-
-            } while (take(','));
-
-            expect('}');
-
-            return result;
-        }
-
-        private List<Object> array() {
-
-            expect('[');
-
-            List<Object> result = new ArrayList<>();
-
-            if (take(']')) {
-
-                return result;
-            }
-
-            do {
-
-                result.add(value());
-
-            } while (take(','));
-
-            expect(']');
-
-            return result;
-        }
-
-        private String string() {
-
-            expect('"');
-
-            StringBuilder result = new StringBuilder();
-
-            while (pos < source.length()) {
-
-                char c = source.charAt(pos);
-
-                pos++;
-
-                if (c == '"') {
-
-                    return result.toString();
-                }
-
-                if (c == '\\') {
-
-                    if (pos >= source.length()) {
-
-                        throw invalid();
-                    }
-
-                    char escaped = source.charAt(pos);
-
-                    pos++;
-
-                    switch (escaped) {
-
-                        case '"':
-                        case '\\':
-                        case '/':
-                            result.append(escaped);
-                            break;
-
-                        case 'b':
-                            result.append('\b');
-                            break;
-
-                        case 'f':
-                            result.append('\f');
-                            break;
-
-                        case 'n':
-                            result.append('\n');
-                            break;
-
-                        case 'r':
-                            result.append('\r');
-                            break;
-
-                        case 't':
-                            result.append('\t');
-                            break;
-
-                        case 'u':
-
-                            if (pos + 4 > source.length()) {
-
-                                throw invalid();
-                            }
-
-                            String hex =
-                                    source.substring(pos, pos + 4);
-
-                            char unicode =
-                                    (char) Integer.parseInt(hex, 16);
-
-                            result.append(unicode);
-
-                            pos += 4;
-
-                            break;
-
-                        default:
-                            throw invalid();
-                    }
-
-                } else {
-
-                    if (c < 32) {
-
-                        throw invalid();
-                    }
-
-                    result.append(c);
-                }
-            }
-
-            throw invalid();
-        }
-
-        private Integer number() {
-
-            int start = pos;
-
-            if (pos < source.length()
-                    && source.charAt(pos) == '-') {
-
-                pos++;
-            }
-
-            int digits = pos;
-
-            while (pos < source.length()
-                    && source.charAt(pos) >= '0'
-                    && source.charAt(pos) <= '9') {
-
-                pos++;
-            }
-
-            if (digits == pos) {
-
-                throw invalid();
-            }
-
-            if (pos - digits > 1
-                    && source.charAt(digits) == '0') {
-
-                throw invalid();
-            }
-
-            String numberText =
-                    source.substring(start, pos);
-
-            return Integer.valueOf(numberText);
-        }
-
-        private Object literal(
-                String text,
-                Object value) {
-
-            if (!source.startsWith(text, pos)) {
-
-                throw invalid();
-            }
-
-            pos += text.length();
-
-            return value;
-        }
-
-        private void spaces() {
-
-            while (pos < source.length()) {
-
-                char c = source.charAt(pos);
-
-                if (c != ' ' && c != '\n'
-                        && c != '\r' && c != '\t') {
-
-                    break;
-                }
-
-                pos++;
-            }
-        }
-
-        private boolean take(char c) {
-
-            spaces();
-
-            if (pos < source.length()
-                    && source.charAt(pos) == c) {
-
-                pos++;
-
-                return true;
-            }
-
-            return false;
-        }
-
-        private void expect(char c) {
-
-            if (!take(c)) {
-
-                throw invalid();
-            }
-        }
-
-        private IllegalArgumentException invalid() {
-
-            return new IllegalArgumentException(
-                    "Invalid JSON at position " + pos);
-        }
     }
 }

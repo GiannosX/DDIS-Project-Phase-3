@@ -17,6 +17,7 @@ import java.util.stream.Collectors;
 
 import javax.swing.SwingWorker;
 
+import gr.tuc.tuclines.controller.payment.PaymentAttempt;
 import gr.tuc.tuclines.model.booking.Booking;
 import gr.tuc.tuclines.model.booking.BookingStatus;
 import gr.tuc.tuclines.model.booking.Passenger;
@@ -47,7 +48,9 @@ import gr.tuc.tuclines.view.customer.SearchView;
  * </pre>
  *
  * Η αναζήτηση, η πληρωμή και η ακύρωση τρέχουν σε {@link SwingWorker}, εκτός του Swing thread:
- * οι δύο τελευταίες δηλώνουν την πώληση στο Agency Service, άρα περιμένουν το δίκτυο.
+ * η πληρωμή και η ακύρωση περιμένουν τον πάροχο πληρωμών και το Agency Service. Μια πληρωμή IRIS
+ * ελέγχεται κάθε {@value PaymentAttempt#POLL_SECONDS}'' στο ίδιο νήμα, ώστε η οθόνη να μην «παγώνει»
+ * και ο πελάτης να μπορεί να την εγκαταλείψει (οδηγός §5.4).
  */
 public class CustomerController implements ActionListener, ItemListener {
 
@@ -63,6 +66,8 @@ public class CustomerController implements ActionListener, ItemListener {
     private final List<PassengerData> passengers = new ArrayList<>();
     private final List<VehicleData> vehicles = new ArrayList<>();
     private Booking booking;
+    /** Η πληρωμή IRIS που περιμένει την έγκριση του πελάτη, ή null. Μόνο από το Swing thread. */
+    private PaymentAttempt pendingAttempt;
 
     /**
      * Δημιουργεί τον controller πελάτη και συνδέει τους listeners όλων των οθονών του.
@@ -97,7 +102,9 @@ public class CustomerController implements ActionListener, ItemListener {
     /** Αποσύνδεση: αποδέσμευση ό,τι έμεινε στο καλάθι. */
     public void stop() {
         view.getPaymentView().stopCountdown();
-        if (booking != null && booking.getStatus() == BookingStatus.HELD) {
+        if (pendingAttempt != null) {
+            facade.abandonPayment(pendingAttempt);
+        } else if (booking != null && booking.getStatus() == BookingStatus.HELD) {
             facade.expireHold(booking);
         }
         clearCart();
@@ -211,11 +218,22 @@ public class CustomerController implements ActionListener, ItemListener {
                 break;
             default: // MenuHome
                 if (isPaying()) {
-                    if (!view.confirm("Ακύρωση κράτησης", "Να ακυρωθεί η κράτηση που δεν έχει πληρωθεί;", "Ακύρωση κράτησης")) {
-                        return;
+                    if (pendingAttempt != null) {
+                        if (!view.confirm("Εγκατάλειψη πληρωμής", "Η πληρωμή IRIS περιμένει την έγκρισή σας.\n"
+                                + "Να εγκαταλειφθεί και να αποδεσμευτούν οι θέσεις;\n"
+                                + "Αν την εγκρίνετε αργότερα στην τράπεζα, τα χρήματα θα επιστραφούν.",
+                                "Εγκατάλειψη πληρωμής")) {
+                            return;
+                        }
+                        facade.abandonPayment(pendingAttempt);
+                    } else {
+                        if (!view.confirm("Ακύρωση κράτησης", "Να ακυρωθεί η κράτηση που δεν έχει πληρωθεί;",
+                                "Ακύρωση κράτησης")) {
+                            return;
+                        }
+                        facade.expireHold(booking);
                     }
                     view.getPaymentView().stopCountdown();
-                    facade.expireHold(booking);
                     clearCart();
                 }
                 view.showCustomerScreen(MainFrame.SEARCH, 1, "Αναζήτηση & επιλογή δρομολογίου");
@@ -452,15 +470,18 @@ public class CustomerController implements ActionListener, ItemListener {
             case PaymentView.IRIS:
                 return new PaymentMethod(PaymentType.IRIS, p.getIrisDetails());
             default:
-                return new PaymentMethod(PaymentType.CARD, p.getCardNumber());
+                YearMonth expiry = checkCardDetails(p.getCardHolder(), p.getCardExpiry(), p.getCardCvv());
+                return new PaymentMethod(PaymentType.CARD, p.getCardNumber(), p.getCardHolder(), expiry);
         }
     }
 
     /**
      * Κοινός έλεγχος στοιχείων κάρτας για την οθόνη πληρωμής και για το
      * παράθυρο «Μέθοδοι πληρωμής [Προσθήκη]». Το CVV ελέγχεται αλλά δεν αποθηκεύεται.
+     *
+     * @return ο μήνας λήξης της κάρτας
      */
-    private void checkCardDetails(String holder, String expiryText, String cvv) {
+    private YearMonth checkCardDetails(String holder, String expiryText, String cvv) {
         if (holder.isEmpty()) {
             throw new IllegalArgumentException("Συμπληρώστε το όνομα κατόχου.");
         }
@@ -473,6 +494,11 @@ public class CustomerController implements ActionListener, ItemListener {
         if (expiry.isBefore(YearMonth.from(facade.currentTime()))) {
             throw new IllegalArgumentException("Η κάρτα έχει λήξει.");
         }
+        checkCvv(cvv);
+        return expiry;
+    }
+
+    private static void checkCvv(String cvv) {
         if (!cvv.matches("\\d{3,4}")) {
             throw new IllegalArgumentException("Το CVV είναι 3 ή 4 ψηφία.");
         }
@@ -489,7 +515,11 @@ public class CustomerController implements ActionListener, ItemListener {
         return false;
     }
 
-    /** Εκτελεί ασύγχρονα την πληρωμή σε {@link SwingWorker} και εμφανίζει τα e-tickets. */
+    /**
+     * Εκτελεί ασύγχρονα την πληρωμή σε {@link SwingWorker} και εμφανίζει τα e-tickets. Για IRIS το ίδιο
+     * νήμα ρωτά την κατάσταση κάθε {@value PaymentAttempt#POLL_SECONDS}'' ως το οριστικό αποτέλεσμα ή ως
+     * το δικό μας όριο αναμονής· η οθόνη δείχνει την εκκρεμότητα και ο πελάτης μπορεί να την εγκαταλείψει.
+     */
     private void pay() {
         final PaymentView p = view.getPaymentView();
         final PaymentMethod method = chosenMethod();
@@ -497,43 +527,102 @@ public class CustomerController implements ActionListener, ItemListener {
             view.showError("Μη έγκυρα στοιχεία πληρωμής. Ελέγξτε τον αριθμό κάρτας ή τα στοιχεία IRIS.");
             return;
         }
-        if (PaymentView.CARD.equals(p.getPaymentMode())) {
-            checkCardDetails(p.getCardHolder(), p.getCardExpiry(), p.getCardCvv());
+        final String cvv;
+        if (method.getType() == PaymentType.CARD) {
+            if (method.getExpiry() == null || method.getHolder().isEmpty()) {
+                view.showError("Η αποθηκευμένη κάρτα δεν έχει κάτοχο ή ημερομηνία λήξης.\n"
+                        + "Διαγράψτε τη από το προφίλ σας και προσθέστε τη ξανά.");
+                return;
+            }
+            cvv = p.getCardCvv();
+            checkCvv(cvv);
+        } else {
+            cvv = null;
         }
         final boolean saveToProfile = p.isSaveMethod() && !PaymentView.SAVED.equals(p.getPaymentMode());
         final Booking b = booking;
         final Customer payer = customer;
         p.setPaying(true);
-        new SwingWorker<Void, Void>() {
+        p.showPaymentStatus(null, false);
+        new SwingWorker<PaymentAttempt, PaymentAttempt>() {
             @Override
-            protected Void doInBackground() {
-                facade.pay(b, method);
-                return null;
+            protected PaymentAttempt doInBackground() throws InterruptedException {
+                PaymentAttempt attempt = facade.startPayment(b, method, cvv);
+                if (attempt.getState() == PaymentAttempt.State.PENDING) {
+                    publish(attempt);
+                    long deadline = System.currentTimeMillis() + PaymentAttempt.MAX_WAIT_SECONDS * 1000L;
+                    while (attempt.getState() == PaymentAttempt.State.PENDING
+                            && System.currentTimeMillis() < deadline) {
+                        Thread.sleep(PaymentAttempt.POLL_SECONDS * 1000L);
+                        facade.checkPayment(attempt);
+                        publish(attempt);
+                    }
+                    facade.giveUpPayment(attempt); // τίποτα, αν η πληρωμή κρίθηκε
+                }
+                return attempt;
+            }
+
+            @Override
+            protected void process(List<PaymentAttempt> updates) {
+                PaymentAttempt attempt = updates.get(updates.size() - 1);
+                if (customer != payer || booking != b || attempt.isAbandoned()
+                        || attempt.getState() != PaymentAttempt.State.PENDING) {
+                    return;
+                }
+                pendingAttempt = attempt;
+                p.pauseCountdown();
+                p.setAwaitingApproval(attempt.getMessage()
+                        + (attempt.getChecks() > 0 ? "\nΈλεγχοι κατάστασης: " + attempt.getChecks() : ""));
             }
 
             @Override
             protected void done() {
-                p.setPaying(false);
-                if (customer != payer) {
+                PaymentAttempt attempt;
+                try {
+                    attempt = get();
+                } catch (InterruptedException | ExecutionException ex) {
+                    if (customer == payer && booking == b) {
+                        pendingAttempt = null;
+                        p.setPaying(false);
+                        view.showError(cause(ex));
+                    }
+                    return;
+                }
+                if (attempt.isAbandoned()) {
+                    // Ο πελάτης έφυγε από την πληρωμή. Αν την ενέκρινε τελικά, τα χρήματα επιστράφηκαν.
+                    if (attempt.getState() == PaymentAttempt.State.REFUNDED && customer == payer) {
+                        view.showDialogMessage(attempt.getMessage());
+                    }
+                    return;
+                }
+                if (customer != payer || booking != b) {
                     return; // αποσυνδέθηκε στο μεταξύ
                 }
-                try {
-                    get();
-                    if (saveToProfile && !alreadySaved(method)) {
-                        facade.addPaymentMethod(customer, method);
-                        view.getProfileView().showCustomer(customer);
-                    }
-                    p.stopCountdown();
-                    view.getTicketsView().showTickets(b);
-                    clearCart();
-                    view.showCustomerScreen(MainFrame.TICKETS, 5, "e-tickets");
-                } catch (InterruptedException | ExecutionException ex) {
-                    view.showError(cause(ex));
-                    if (b.getStatus() == BookingStatus.EXPIRED) {
+                pendingAttempt = null;
+                p.setPaying(false);
+                switch (attempt.getState()) {
+                    case PAID:
+                        if (saveToProfile && !alreadySaved(method)) {
+                            facade.addPaymentMethod(customer, method);
+                            view.getProfileView().showCustomer(customer);
+                        }
+                        p.stopCountdown();
+                        view.getTicketsView().showTickets(b);
+                        clearCart();
+                        view.showCustomerScreen(MainFrame.TICKETS, 5, "e-tickets");
+                        break;
+                    case EXPIRED:
                         p.stopCountdown();
                         clearCart();
                         view.showCustomerScreen(MainFrame.SEARCH, 1, "Αναζήτηση & επιλογή δρομολογίου");
-                    }
+                        view.showError(attempt.getMessage());
+                        break;
+                    default:
+                        // Απόρριψη: η κράτηση μένει HELD και η μέτρηση συνεχίζει από εκεί που σταμάτησε.
+                        p.resumeCountdown();
+                        p.showPaymentStatus(attempt.getMessage(), true);
+                        view.showError(attempt.getMessage());
+                        break;
                 }
             }
         }.execute();
@@ -545,8 +634,8 @@ public class CustomerController implements ActionListener, ItemListener {
 
     /** Τέλος της αντίστροφης μέτρησης της PaymentView (FR-BK-05). */
     private void holdExpired() {
-        if (!isPaying()) {
-            return;
+        if (!isPaying() || pendingAttempt != null) {
+            return; // όσο εκκρεμεί πληρωμή IRIS οι θέσεις μένουν δεσμευμένες
         }
         facade.expireHold(booking);
         if (booking.getStatus() != BookingStatus.EXPIRED) {
@@ -561,6 +650,7 @@ public class CustomerController implements ActionListener, ItemListener {
     private void clearCart() {
         sailing = null;
         booking = null;
+        pendingAttempt = null;
         passengers.clear();
         vehicles.clear();
     }
@@ -639,10 +729,17 @@ public class CustomerController implements ActionListener, ItemListener {
         if (d.getNumber().isEmpty()) {
             throw new IllegalArgumentException("Συμπληρώστε τον αριθμό κάρτας ή τα στοιχεία IRIS.");
         }
+        PaymentMethod method;
         if (d.getPaymentType() == PaymentType.CARD) {
-            checkCardDetails(d.getHolder(), d.getExpiry(), d.getCvv());
+            YearMonth expiry = checkCardDetails(d.getHolder(), d.getExpiry(), d.getCvv());
+            method = new PaymentMethod(PaymentType.CARD, d.getNumber(), d.getHolder(), expiry);
+        } else {
+            method = new PaymentMethod(d.getPaymentType(), d.getNumber());
         }
-        facade.addPaymentMethod(customer, new PaymentMethod(d.getPaymentType(), d.getNumber()));
+        if (!method.isValid()) {
+            throw new IllegalArgumentException("Μη έγκυρα στοιχεία πληρωμής. Ελέγξτε τον αριθμό κάρτας ή τα στοιχεία IRIS.");
+        }
+        facade.addPaymentMethod(customer, method);
         view.getProfileView().showCustomer(customer);
         view.showDialogMessage("(!) Η μέθοδος πληρωμής αποθηκεύτηκε στο προφίλ σας!");
     }

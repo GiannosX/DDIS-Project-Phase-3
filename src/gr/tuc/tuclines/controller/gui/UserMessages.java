@@ -14,6 +14,13 @@ final class UserMessages {
         {"Invalid email: (.*)", "Μη έγκυρο email: $1"},
         {"Invalid mobile: (.*)", "Μη έγκυρο κινητό: $1"},
         {"Invalid payment details", "Μη έγκυρα στοιχεία πληρωμής."},
+        // Πληρωμές
+        {"The card has no expiry date", "Συμπληρώστε την ημερομηνία λήξης της κάρτας."},
+        {"No payment provider for (.*)", "Ο τρόπος πληρωμής $1 δεν υποστηρίζεται."},
+        {"The payment (\\S+) was not made through a known provider",
+            "Η πληρωμή $1 δεν έγινε μέσω γνωστού παρόχου: η επιστροφή δεν μπορεί να γίνει από την εφαρμογή."},
+        {"No payment of booking (\\S+) to refund",
+            "Δεν βρέθηκε πληρωμή της κράτησης $1 στον πάροχο: η επιστροφή δεν μπορεί να γίνει από την εφαρμογή."},
         // Κράτηση
         {"An ID card/passport number is required.*", "Συμπληρώστε τον αριθμό ταυτότητας ή διαβατηρίου (FR-BK-06)."},
         {"Category (.*) needs a document number.*", "Η κατηγορία $1 απαιτεί αριθμό δικαιολογητικού (FR-BK-02)."},

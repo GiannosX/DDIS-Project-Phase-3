@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import gr.tuc.tuclines.model.booking.Booking;
@@ -113,10 +114,18 @@ public class BookingController {
 
     /** Συμβόλαιο (Ρόλος 3): Λήξη όλων των κρατήσεων πελατών/πρακτορείων που ξεπέρασαν το holdExpiresAt. */
     public synchronized List<Booking> expireHolds(LocalDateTime now) {
+        return expireHolds(now, b -> false);
+    }
+
+    /**
+     * Όπως {@link #expireHolds(LocalDateTime)}, εκτός από τις κρατήσεις με πληρωμή σε εκκρεμότητα:
+     * όσο ο πελάτης εγκρίνει μια πληρωμή IRIS, οι θέσεις του μένουν δεσμευμένες (οδηγός §5.4).
+     */
+    public synchronized List<Booking> expireHolds(LocalDateTime now, Predicate<Booking> paymentPending) {
         Objects.requireNonNull(now, "now");
         List<Booking> expired = new ArrayList<>();
         for (Booking b : bookingDAO.loadBookings()) {
-            if (b.getStatus() == BookingStatus.HELD && b.isExpired(now)) {
+            if (b.getStatus() == BookingStatus.HELD && b.isExpired(now) && !paymentPending.test(b)) {
                 b.expire();
                 bookingDAO.storeBooking(b);
                 expired.add(b);

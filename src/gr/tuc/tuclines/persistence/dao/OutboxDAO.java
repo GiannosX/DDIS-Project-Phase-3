@@ -4,15 +4,15 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * [Lab 7 — DAO] DAO interface for what has not been sent to the Agency Service yet: results of
- * agency requests and sales events. They are kept with the other data, so that after a restart
- * they are sent too and nothing is lost (NFR-05).
+ * [Lab 7 — DAO] Διεπαφή DAO για ό,τι δεν έχει σταλεί ακόμη στον server: αποτελέσματα αιτημάτων
+ * πρακτορείων, δηλώσεις πωλήσεων και επιστροφές χρημάτων. Αποθηκεύονται μαζί με τα υπόλοιπα δεδομένα,
+ * ώστε να σταλούν και μετά από επανεκκίνηση και να μη χαθεί τίποτα (NFR-05).
  */
 public interface OutboxDAO {
 
-    /** The messages waiting in one outbox (e.g. "results"), in the order they were queued. */
+    /** Τα μηνύματα που περιμένουν σε ένα outbox (π.χ. "results"), με τη σειρά που μπήκαν. */
     List<Map<String, Object>> loadPending(String outbox);
 
-    /** Stores what waits now in one outbox. An empty list means that everything was sent. */
+    /** Αποθηκεύει ό,τι περιμένει τώρα σε ένα outbox. Κενή λίστα σημαίνει ότι στάλθηκαν όλα. */
     boolean storePending(String outbox, List<Map<String, Object>> messages);
 }

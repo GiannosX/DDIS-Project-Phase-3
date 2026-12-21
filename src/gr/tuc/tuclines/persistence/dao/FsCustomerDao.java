@@ -1,5 +1,6 @@
 package gr.tuc.tuclines.persistence.dao;
 
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -75,6 +76,8 @@ public class FsCustomerDao extends FsDao<Customer> implements CustomerDAO {
             Map<String, Object> method = new LinkedHashMap<String, Object>();
             method.put("type", m.getType().name());
             method.put("details", PersonalData.encrypt(m.getDetails()));
+            method.put("holder", PersonalData.encrypt(m.getHolder()));
+            method.put("expiry", m.getExpiry() == null ? null : m.getExpiry().toString());
             methods.add(method);
         }
         f.put("paymentMethods", methods);
@@ -91,8 +94,11 @@ public class FsCustomerDao extends FsDao<Customer> implements CustomerDAO {
                 NotificationChannel.valueOf(text(f, "notificationChannel")));
         customer.restorePasswordHash(hash);
         for (Map<String, Object> method : list(f, "paymentMethods")) {
+            // Τα αρχεία της Φάσης ΙΙ δεν έχουν κάτοχο και λήξη: η κάρτα φορτώνεται χωρίς αυτά.
+            String expiry = text(method, "expiry");
             customer.addPaymentMethod(new PaymentMethod(PaymentType.valueOf(text(method, "type")),
-                    PersonalData.decrypt(text(method, "details"))));
+                    PersonalData.decrypt(text(method, "details")), PersonalData.decrypt(text(method, "holder")),
+                    expiry == null ? null : YearMonth.parse(expiry)));
         }
         FsHistory.unMarshalNotifications(list(f, "notifications"), sailingDAO, customer, null);
         return customer;

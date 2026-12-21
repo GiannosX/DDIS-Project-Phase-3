@@ -11,7 +11,7 @@ public class SystemSettings {
 
     private final LocalDateTime currentTime;
     private final LocalDateTime simulationEnd;
-    /** Up to here the agency requests and the weather bulletins were fetched. null: from the start. */
+    /** Μέχρι πότε έχουν ανακτηθεί τα αιτήματα πρακτορείων και τα δελτία καιρού. null: από την αρχή. */
     private final LocalDateTime agencyFetchedUntil;
     private final LocalDateTime weatherFetchedUntil;
 

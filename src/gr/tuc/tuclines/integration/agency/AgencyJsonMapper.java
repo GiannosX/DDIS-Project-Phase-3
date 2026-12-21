@@ -4,11 +4,11 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import gr.tuc.plh302.mock.SimpleJson;
 import gr.tuc.tuclines.model.agency.AgencyRequest;
 import gr.tuc.tuclines.model.agency.AgencyRequest.AccommodationItem;
 import gr.tuc.tuclines.model.agency.AgencyRequest.IssueVehicleItem;
@@ -23,8 +23,7 @@ import gr.tuc.tuclines.model.booking.VehicleType;
 
 /**
  * Μετατροπή JSON ⇄ AgencyRequest / AgencyResult / SalesEvent (οδηγός §3.2–§3.4).
- * Περιλαμβάνει ελαφρύ pure-Java JSON parser/writer ώστε μόνο το NetDataManager
- * να εισάγει το πακέτο {@code gr.tuc.plh302.mock}.
+ * Το κείμενο JSON διαβάζεται και γράφεται με το {@link SimpleJson} της βιβλιοθήκης του μαθήματος.
  */
 public class AgencyJsonMapper {
 
@@ -36,7 +35,7 @@ public class AgencyJsonMapper {
      * ώστε το διάστημα (from, to] να ΜΗΝ προχωρήσει (οδηγός §5.2, §7).
      */
     public List<AgencyRequest> parseRequests(String json) {
-        Map<String, Object> root = parseObject(json);
+        Map<String, Object> root = SimpleJson.parseObject(json);
         Object rawRequests = root.get("requests");
         if (!(rawRequests instanceof List<?>)) {
             throw new IllegalArgumentException("Missing or invalid 'requests' array in Agency Service response");
@@ -272,7 +271,7 @@ public class AgencyJsonMapper {
     public String resultsPayload(List<Map<String, Object>> results) {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("results", results);
-        return writeJson(root);
+        return SimpleJson.write(root);
     }
 
     /** Ένα αποτέλεσμα όπως το περιμένει ο server (οδηγός §3.3), ή null χωρίς requestId. */
@@ -347,12 +346,12 @@ public class AgencyJsonMapper {
     public String toSalesEventsJson(List<Map<String, Object>> events) {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("events", events);
-        return writeJson(root);
+        return SimpleJson.write(root);
     }
 
     /** Ελέγχει ότι η απάντηση POST είναι έγκυρο JSON object και επιστρέφει το map της. */
     public Map<String, Object> parseReplyObject(String json) {
-        return parseObject(json);
+        return SimpleJson.parseObject(json);
     }
 
     private static String mapBookingEventType(BookingStatus status) {
@@ -423,236 +422,5 @@ public class AgencyJsonMapper {
             }
         }
         return list;
-    }
-
-    // ------------------------------------------------------------------
-    // Ελαφρύς αυστηρός JSON parser & writer (χωρίς εξωτερικές εξαρτήσεις)
-    // ------------------------------------------------------------------
-
-    /** Αναλύει JSON κείμενο και επιβεβαιώνει ότι η ρίζα είναι JSON object. */
-    @SuppressWarnings("unchecked")
-    static Map<String, Object> parseObject(String text) {
-        Object v = parseJson(text);
-        if (!(v instanceof Map<?, ?>)) {
-            throw new IllegalArgumentException("Expected JSON object");
-        }
-        return (Map<String, Object>) v;
-    }
-
-    static Object parseJson(String text) {
-        if (text == null || text.isBlank()) {
-            throw new IllegalArgumentException("Empty JSON");
-        }
-        int[] p = {0};
-        skipWs(text, p);
-        Object val = parseValue(text, p);
-        skipWs(text, p);
-        if (p[0] != text.length()) {
-            throw new IllegalArgumentException("Trailing content at index " + p[0]);
-        }
-        return val;
-    }
-
-    private static void skipWs(String s, int[] p) {
-        while (p[0] < s.length() && Character.isWhitespace(s.charAt(p[0]))) {
-            p[0]++;
-        }
-    }
-
-    private static char peek(String s, int[] p) {
-        if (p[0] >= s.length()) {
-            throw new IllegalArgumentException("Unexpected end of JSON");
-        }
-        return s.charAt(p[0]);
-    }
-
-    private static Object parseValue(String s, int[] p) {
-        char c = peek(s, p);
-        if (c == '{') {
-            p[0]++;
-            Map<String, Object> map = new LinkedHashMap<>();
-            skipWs(s, p);
-            if (peek(s, p) == '}') {
-                p[0]++;
-                return map;
-            }
-            while (true) {
-                skipWs(s, p);
-                String key = parseString(s, p);
-                skipWs(s, p);
-                if (peek(s, p) != ':') {
-                    throw new IllegalArgumentException("Expected ':' at " + p[0]);
-                }
-                p[0]++;
-                skipWs(s, p);
-                map.put(key, parseValue(s, p));
-                skipWs(s, p);
-                char sep = peek(s, p);
-                p[0]++;
-                if (sep == '}') {
-                    return map;
-                }
-                if (sep != ',') {
-                    throw new IllegalArgumentException("Expected ',' or '}' at " + (p[0] - 1));
-                }
-            }
-        }
-        if (c == '[') {
-            p[0]++;
-            List<Object> list = new ArrayList<>();
-            skipWs(s, p);
-            if (peek(s, p) == ']') {
-                p[0]++;
-                return list;
-            }
-            while (true) {
-                skipWs(s, p);
-                list.add(parseValue(s, p));
-                skipWs(s, p);
-                char sep = peek(s, p);
-                p[0]++;
-                if (sep == ']') {
-                    return list;
-                }
-                if (sep != ',') {
-                    throw new IllegalArgumentException("Expected ',' or ']' at " + (p[0] - 1));
-                }
-            }
-        }
-        if (c == '"') {
-            return parseString(s, p);
-        }
-        if (s.startsWith("true", p[0])) {
-            p[0] += 4;
-            return Boolean.TRUE;
-        }
-        if (s.startsWith("false", p[0])) {
-            p[0] += 5;
-            return Boolean.FALSE;
-        }
-        if (s.startsWith("null", p[0])) {
-            p[0] += 4;
-            return null;
-        }
-        int start = p[0];
-        while (p[0] < s.length() && "+-0123456789.eE".indexOf(s.charAt(p[0])) >= 0) {
-            p[0]++;
-        }
-        String num = s.substring(start, p[0]);
-        if (num.isEmpty()) {
-            throw new IllegalArgumentException("Unexpected char '" + c + "' at " + start);
-        }
-        try {
-            if (num.contains(".") || num.contains("e") || num.contains("E")) {
-                return Double.valueOf(num);
-            }
-            return Long.valueOf(num);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Invalid number: " + num);
-        }
-    }
-
-    private static String parseString(String s, int[] p) {
-        if (peek(s, p) != '"') {
-            throw new IllegalArgumentException("Expected '\"' at " + p[0]);
-        }
-        p[0]++;
-        StringBuilder sb = new StringBuilder();
-        while (true) {
-            char c = peek(s, p);
-            p[0]++;
-            if (c == '"') {
-                return sb.toString();
-            }
-            if (c != '\\') {
-                sb.append(c);
-                continue;
-            }
-            char esc = peek(s, p);
-            p[0]++;
-            switch (esc) {
-                case '"':  sb.append('"'); break;
-                case '\\': sb.append('\\'); break;
-                case '/':  sb.append('/'); break;
-                case 'n':  sb.append('\n'); break;
-                case 'r':  sb.append('\r'); break;
-                case 't':  sb.append('\t'); break;
-                case 'b':  sb.append('\b'); break;
-                case 'f':  sb.append('\f'); break;
-                case 'u':
-                    if (p[0] + 4 > s.length()) {
-                        throw new IllegalArgumentException("Incomplete unicode escape");
-                    }
-                    sb.append((char) Integer.parseInt(s.substring(p[0], p[0] + 4), 16));
-                    p[0] += 4;
-                    break;
-                default:
-                    sb.append(esc);
-            }
-        }
-    }
-
-    /** Σειριοποιεί αντικείμενο Java (Map, Collection, String, Number, Boolean) σε JSON. */
-    static String writeJson(Object v) {
-        StringBuilder sb = new StringBuilder();
-        writeValue(sb, v);
-        return sb.toString();
-    }
-
-    private static void writeValue(StringBuilder sb, Object v) {
-        if (v == null) {
-            sb.append("null");
-        } else if (v instanceof String) {
-            quote(sb, (String) v);
-        } else if (v instanceof Number || v instanceof Boolean) {
-            sb.append(v);
-        } else if (v instanceof Map<?, ?>) {
-            sb.append('{');
-            boolean first = true;
-            for (Map.Entry<?, ?> e : ((Map<?, ?>) v).entrySet()) {
-                if (!first) {
-                    sb.append(',');
-                }
-                first = false;
-                quote(sb, String.valueOf(e.getKey()));
-                sb.append(':');
-                writeValue(sb, e.getValue());
-            }
-            sb.append('}');
-        } else if (v instanceof Collection<?>) {
-            sb.append('[');
-            boolean first = true;
-            for (Object item : (Collection<?>) v) {
-                if (!first) {
-                    sb.append(',');
-                }
-                first = false;
-                writeValue(sb, item);
-            }
-            sb.append(']');
-        } else {
-            quote(sb, v.toString());
-        }
-    }
-
-    private static void quote(StringBuilder sb, String s) {
-        sb.append('"');
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            switch (c) {
-                case '"':  sb.append("\\\""); break;
-                case '\\': sb.append("\\\\"); break;
-                case '\n': sb.append("\\n"); break;
-                case '\r': sb.append("\\r"); break;
-                case '\t': sb.append("\\t"); break;
-                default:
-                    if (c < 0x20) {
-                        sb.append(String.format("\\u%04x", (int) c));
-                    } else {
-                        sb.append(c);
-                    }
-            }
-        }
-        sb.append('"');
     }
 }

@@ -21,6 +21,7 @@ import gr.tuc.tuclines.controller.booking.FareCalculator;
 import gr.tuc.tuclines.controller.notification.NotificationService;
 import gr.tuc.tuclines.controller.operations.CheckInController;
 import gr.tuc.tuclines.controller.operations.ScheduleController;
+import gr.tuc.tuclines.controller.payment.PaymentAttempt;
 import gr.tuc.tuclines.controller.payment.PaymentController;
 import gr.tuc.tuclines.controller.payment.RefundStrategyFactory;
 import gr.tuc.tuclines.controller.report.ReportGenerator;
@@ -29,8 +30,10 @@ import gr.tuc.tuclines.controller.simulation.SimulationEngine;
 import gr.tuc.tuclines.controller.simulation.SimulationEngine.SailingChange;
 import gr.tuc.tuclines.controller.simulation.SimulationEngine.StepHooks;
 import gr.tuc.tuclines.controller.simulation.SimulationEngine.StepResult;
+import gr.tuc.tuclines.integration.GatewayException;
 import gr.tuc.tuclines.integration.agency.AgencyService;
 import gr.tuc.tuclines.integration.payment.PaymentProvider;
+import gr.tuc.tuclines.integration.payment.PaymentResult;
 import gr.tuc.tuclines.integration.weather.WeatherService;
 import gr.tuc.tuclines.model.agency.AgencyResult;
 import gr.tuc.tuclines.model.booking.Booking;
@@ -93,9 +96,6 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
     private final List<PortEmployee> employees = new ArrayList<>();
     private final Map<String, PromoCode> promoCodes = new HashMap<>();
 
-    /** Με ποια μέθοδο πληρώθηκε κάθε κράτηση: εκεί γίνεται η επιστροφή (FR-PAY-02). */
-    private final Map<Booking, PaymentMethod> paidWith = new HashMap<>();
-
     private LocalDateTime suggestedEnd;
     /** Ως εδώ έχουν προχωρήσει τα δρομολόγια. null πριν από το πρώτο βήμα. */
     private LocalDateTime simulatedUntil;
@@ -122,7 +122,12 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
 
         // Workflow Β: ΛΗΨΗ και ΑΠΟΣΤΟΛΗ χωρίς το κλείδωμα της facade, ΤΟΠΙΚΗ ΕΠΕΞΕΡΓΑΣΙΑ με αυτό.
         StepHooks hooks = new StepHooks(
-                now -> noteExpired(bookings.expireHolds(now)),
+                now -> {
+                    // Επιστροφές που δεν ολοκληρώθηκαν στο προηγούμενο βήμα (ο πάροχος δεν απάντησε).
+                    payments.retryPendingRefunds(now);
+                    // Όσο μια πληρωμή IRIS εκκρεμεί, η δέσμευσή της δεν λήγει (οδηγός §5.4).
+                    noteExpired(bookings.expireHolds(now, payments::isPaymentPending));
+                },
                 now -> agencies.expireHolds(now),
                 (from, to) -> agencies.fetchRequests(from, to),
                 (from, to) -> processAgencies(to),
@@ -314,11 +319,17 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
 
     @Override
     public synchronized void expireHold(Booking booking) {
+        if (payments.isPaymentPending(booking)) {
+            return; // ο πελάτης εγκρίνει την πληρωμή: οι θέσεις μένουν δεσμευμένες
+        }
         bookings.expireHold(booking);
     }
 
     @Override
     public synchronized boolean applyPromo(Booking booking, String code) {
+        if (payments.isPaymentPending(booking)) {
+            throw new IllegalStateException("Η πληρωμή εκκρεμεί: το ποσό δεν αλλάζει πια.");
+        }
         PromoCode promo = promoCodes.get(code.trim().toUpperCase());
         return promo != null && bookings.applyPromoCode(booking, promo, clock.now());
     }
@@ -330,17 +341,70 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
         return new CostBreakdown(b.baseFare(), b.discount(), b.fees(), tickets, b.total());
     }
 
+    /**
+     * Η πληρωμή σε τρία βήματα: έλεγχοι με το κλείδωμα, χρέωση στον πάροχο χωρίς αυτό (ώστε η
+     * προσομοίωση να μην περιμένει το δίκτυο), και το αποτέλεσμα πάλι με το κλείδωμα.
+     */
     @Override
-    public synchronized void pay(Booking booking, PaymentMethod method) {
+    public PaymentAttempt startPayment(Booking booking, PaymentMethod method, String cvv) {
         if (method == null || !method.isValid()) {
             throw new IllegalArgumentException("Μη έγκυρα στοιχεία πληρωμής.");
         }
-        if (!payments.pay(booking, method, clock.now())) {
-            throw new IllegalStateException(booking.getStatus() == BookingStatus.EXPIRED
-                    ? "Ο χρόνος δέσμευσης έληξε. Κάντε ξανά την κράτηση."
-                    : "Η πληρωμή απορρίφθηκε από τον πάροχο.");
+        PaymentAttempt attempt;
+        synchronized (this) {
+            attempt = payments.beginPayment(booking, method, clock.now());
         }
-        paidWith.put(booking, method);
+        if (attempt.getState() == PaymentAttempt.State.EXPIRED) {
+            return attempt;
+        }
+        PaymentResult result;
+        try {
+            result = payments.charge(attempt, cvv);
+        } catch (GatewayException e) {
+            System.err.println("[ControllerFacade] Payment of " + booking.getCode() + ": " + e.getMessage());
+            synchronized (this) {
+                payments.unknownOutcome(attempt, clock.now());
+            }
+            return attempt;
+        } catch (RuntimeException e) {
+            synchronized (this) {
+                payments.discard(attempt);
+            }
+            throw e;
+        }
+        synchronized (this) {
+            payments.apply(attempt, result, clock.now());
+        }
+        return attempt;
+    }
+
+    /** Ένας έλεγχος IRIS. Αποτυχία ή άκυρη απάντηση = άγνωστη κατάσταση, ξανά στον επόμενο (§5.4). */
+    @Override
+    public void checkPayment(PaymentAttempt attempt) {
+        if (attempt.getState() != PaymentAttempt.State.PENDING) {
+            return;
+        }
+        PaymentResult result;
+        try {
+            result = payments.checkStatus(attempt);
+        } catch (GatewayException | RuntimeException e) {
+            System.err.println("[ControllerFacade] Check " + attempt.getChecks() + " of " + attempt.getReference()
+                    + ": " + e.getMessage());
+            return;
+        }
+        synchronized (this) {
+            payments.apply(attempt, result, clock.now());
+        }
+    }
+
+    @Override
+    public synchronized void abandonPayment(PaymentAttempt attempt) {
+        payments.abandon(attempt, clock.now());
+    }
+
+    @Override
+    public synchronized void giveUpPayment(PaymentAttempt attempt) {
+        payments.giveUp(attempt, clock.now());
     }
 
     @Override
@@ -355,7 +419,7 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
             throw new IllegalStateException("Η κράτηση " + booking.getCode() + " δεν μπορεί να ακυρωθεί ("
                     + booking.getStatus() + ").");
         }
-        return payments.cancelAndRefund(booking, paidWith.get(booking), clock.now());
+        return payments.cancelAndRefund(booking, clock.now());
     }
 
     // ------------------------------------------------------------------

@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
+import gr.tuc.tuclines.controller.payment.PaymentAttempt;
 import gr.tuc.tuclines.model.booking.Booking;
 import gr.tuc.tuclines.model.booking.Passenger;
 import gr.tuc.tuclines.model.booking.SeatCategory;
@@ -87,8 +88,22 @@ public interface TucLinesFacade {
     /** FR-BK-03: ναύλος, εκπτώσεις, τέλη, σύνολο. */
     CostBreakdown cost(Booking booking);
 
-    /** FR-PAY-01 + FR-BK-09: πληρωμή, έκδοση e-tickets, αποστολή τους. */
-    void pay(Booking booking, PaymentMethod method);
+    /**
+     * FR-PAY-01 + FR-BK-09: πληρωμή, έκδοση e-tickets, αποστολή τους. Με κάρτα το αποτέλεσμα έρχεται
+     * αμέσως· με IRIS η προσπάθεια μένει σε εκκρεμότητα ως την απόφαση του πελάτη (δίκτυο: SwingWorker).
+     *
+     * @param cvv το CVV της κάρτας, που δεν αποθηκεύεται· null για IRIS
+     */
+    PaymentAttempt startPayment(Booking booking, PaymentMethod method, String cvv);
+
+    /** Ένας έλεγχος κατάστασης μιας πληρωμής IRIS σε εκκρεμότητα (δίκτυο: SwingWorker). */
+    void checkPayment(PaymentAttempt attempt);
+
+    /** Ο πελάτης εγκαταλείπει την πληρωμή που εκκρεμεί: οι θέσεις αποδεσμεύονται. */
+    void abandonPayment(PaymentAttempt attempt);
+
+    /** Πέρασε το δικό μας όριο αναμονής χωρίς απόφαση του πελάτη. */
+    void giveUpPayment(PaymentAttempt attempt);
 
     /** BR-04 / FR-PAY-04: πόσα θα επιστραφούν αν ακυρωθεί τώρα. */
     double refundPreview(Booking booking);

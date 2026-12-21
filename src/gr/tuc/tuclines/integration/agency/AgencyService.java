@@ -3,7 +3,7 @@ package gr.tuc.tuclines.integration.agency;
 import java.time.LocalDateTime;
 import java.util.List;
 
-import gr.tuc.tuclines.integration.NetDataManager.GatewayException;
+import gr.tuc.tuclines.integration.GatewayException;
 import gr.tuc.tuclines.model.agency.AgencyRequest;
 import gr.tuc.tuclines.model.agency.AgencyResult;
 import gr.tuc.tuclines.model.booking.Booking;

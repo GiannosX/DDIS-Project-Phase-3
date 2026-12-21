@@ -23,7 +23,7 @@ import gr.tuc.tuclines.controller.agency.priority.PriorityPolicyFactory;
 import gr.tuc.tuclines.controller.booking.AgencyBookingBuilder;
 import gr.tuc.tuclines.controller.payment.RefundStrategy;
 import gr.tuc.tuclines.controller.payment.RefundStrategyFactory;
-import gr.tuc.tuclines.integration.NetDataManager.GatewayException;
+import gr.tuc.tuclines.integration.GatewayException;
 import gr.tuc.tuclines.integration.agency.AgencyService;
 import gr.tuc.tuclines.model.agency.Agency;
 import gr.tuc.tuclines.model.agency.AgencyRequest;

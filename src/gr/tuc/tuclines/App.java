@@ -28,13 +28,18 @@ import gr.tuc.tuclines.controller.gui.AppController;
 import gr.tuc.tuclines.controller.gui.ControllerFacade;
 import gr.tuc.tuclines.controller.gui.DemoData;
 import gr.tuc.tuclines.controller.notification.NotificationService;
+import gr.tuc.tuclines.integration.GatewayException;
 import gr.tuc.tuclines.integration.NetDataManager;
 import gr.tuc.tuclines.integration.agency.MockAgencyService;
 import gr.tuc.tuclines.integration.legacy.TucresDataLoader;
-import gr.tuc.tuclines.integration.payment.FakePaymentProvider;
+import gr.tuc.tuclines.integration.payment.ErmisGateAdapter;
+import gr.tuc.tuclines.integration.payment.PaymentProvider;
+import gr.tuc.tuclines.integration.payment.PaymentRouter;
+import gr.tuc.tuclines.integration.payment.PelagosPayAdapter;
 import gr.tuc.tuclines.integration.weather.HnmsAdapter;
 import gr.tuc.tuclines.integration.weather.MeteoSubAdapter;
 import gr.tuc.tuclines.integration.weather.WeatherService;
+import gr.tuc.tuclines.model.finance.PaymentType;
 import gr.tuc.tuclines.model.policy.SystemSettings;
 import gr.tuc.tuclines.persistence.dao.DAOFactory;
 import gr.tuc.tuclines.view.MainFrame;
@@ -89,7 +94,7 @@ public class App {
                 ? new HnmsAdapter(gateway)
                 : new MeteoSubAdapter(gateway);
         NotificationService notifications = new NotificationService();
-        ControllerFacade facade = new ControllerFacade(notifications, new FakePaymentProvider(),
+        ControllerFacade facade = new ControllerFacade(notifications, paymentProvider(cfg, gateway),
                 new MockAgencyService(gateway), weather);
         if (resume) {
             facade.resume();
@@ -161,7 +166,7 @@ public class App {
             Map<String, Object> team = SimpleJson.parseObject(gateway.getTeam());
             current = String.valueOf(team.get("scenario"));
             currentAnchor = String.valueOf(team.get("anchor"));
-        } catch (NetDataManager.GatewayException | RuntimeException e) {
+        } catch (GatewayException | RuntimeException e) {
             System.out.println("No scenarios from the server: " + e.getMessage());
             return null;
         }
@@ -222,7 +227,7 @@ public class App {
                 gateway.resetRun();
                 System.out.println("New run on the server");
             }
-        } catch (NetDataManager.GatewayException e) {
+        } catch (GatewayException e) {
             System.out.println("The run on the server was not reset: " + e.getMessage());
         }
     }
@@ -254,10 +259,28 @@ public class App {
             days = ((Number) suggested.get("days")).intValue();
             start = scenarioStart;
             System.out.println("Scenario " + team.get("scenario") + ": " + start + ", " + days + " days");
-        } catch (NetDataManager.GatewayException | RuntimeException e) {
+        } catch (GatewayException | RuntimeException e) {
             System.out.println("No team scenario, the clock stays at the current time: " + e.getMessage());
         }
         facade.setSimulationPeriod(start, start.plusDays(days));
+    }
+
+    /**
+     * [Lab 5 — Adapter] Οι πάροχοι πληρωμών του οδηγού §5. Το IRIS το υποστηρίζει μόνο το ErmisGate·
+     * για τις κάρτες ο πάροχος αλλάζει από τις ρυθμίσεις ({@code payment.card.provider}), χωρίς αλλαγή
+     * κώδικα (NFR-11).
+     */
+    private static PaymentProvider paymentProvider(Properties cfg, NetDataManager gateway) {
+        PaymentProvider pelagos = new PelagosPayAdapter(gateway);
+        PaymentProvider ermis = new ErmisGateAdapter(gateway);
+        boolean cardsByErmis = "ermis".equalsIgnoreCase(cfg.getProperty("payment.card.provider", "pelagos").trim());
+        PaymentRouter router = new PaymentRouter().route(PaymentType.IRIS, "ERMIS", ermis);
+        if (cardsByErmis) {
+            router.route(PaymentType.CARD, "ERMIS", ermis);
+        } else {
+            router.route(PaymentType.CARD, "PELAGOS", pelagos);
+        }
+        return router;
     }
 
     /** Η φόρτωση κρατά μερικά δευτερόλεπτα: φαίνεται ότι η εφαρμογή ξεκίνησε. */

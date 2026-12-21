@@ -26,6 +26,7 @@ import javax.swing.border.EmptyBorder;
 
 import gr.tuc.tuclines.controller.gui.CostBreakdown;
 import gr.tuc.tuclines.model.finance.PaymentMethod;
+import gr.tuc.tuclines.model.finance.PaymentType;
 import gr.tuc.tuclines.model.policy.BusinessRules;
 import gr.tuc.tuclines.view.Ui;
 
@@ -51,6 +52,8 @@ public class PaymentView extends JPanel {
     JPasswordField cardCvv;
     JCheckBox saveMethod;
     JButton payButton, cancelButton;
+    /** Η κατάσταση της πληρωμής: απόρριψη με τον λόγο της, ή αναμονή έγκρισης IRIS. */
+    JLabel paymentStatus;
 
     private final Timer timer;
     private int secondsLeft;
@@ -105,6 +108,7 @@ public class PaymentView extends JPanel {
         cardExpiry = new JTextField(5);
         cardExpiry.setToolTipText("ΜΜ/ΕΕ");
         cardCvv = new JPasswordField(4);
+        cardCvv.setToolTipText("Και για αποθηκευμένη κάρτα: το CVV δεν αποθηκεύεται");
         irisDetails = new JTextField(19);
         irisDetails.setToolTipText("Κινητό ή αριθμός λογαριασμού IRIS");
         saveMethod = new JCheckBox("Αποθήκευση της μεθόδου στο προφίλ μου");
@@ -136,6 +140,7 @@ public class PaymentView extends JPanel {
         savedRadio.addItemListener(modeChanged);
         cardRadio.addItemListener(modeChanged);
         irisRadio.addItemListener(modeChanged);
+        savedMethods.addItemListener(modeChanged);
 
         JPanel center = new JPanel(new BorderLayout(8, 8));
         center.add(summary, BorderLayout.NORTH);
@@ -146,9 +151,14 @@ public class PaymentView extends JPanel {
 
         cancelButton = Ui.button("Ακύρωση κράτησης", "CancelHold");
         payButton = Ui.button("ΠΛΗΡΩΜΗ ▶", "Pay");
-        JPanel bottom = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        bottom.add(cancelButton);
-        bottom.add(payButton);
+        paymentStatus = new JLabel(" ");
+        paymentStatus.setFont(paymentStatus.getFont().deriveFont(Font.BOLD));
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        buttons.add(cancelButton);
+        buttons.add(payButton);
+        JPanel bottom = new JPanel(new BorderLayout(8, 0));
+        bottom.add(paymentStatus, BorderLayout.CENTER);
+        bottom.add(buttons, BorderLayout.EAST);
 
         add(top, BorderLayout.NORTH);
         add(center, BorderLayout.CENTER);
@@ -175,7 +185,9 @@ public class PaymentView extends JPanel {
         cardNumber.setEnabled(card);
         cardHolder.setEnabled(card);
         cardExpiry.setEnabled(card);
-        cardCvv.setEnabled(card);
+        // Το CVV δεν αποθηκεύεται: ζητείται και για αποθηκευμένη κάρτα.
+        PaymentMethod saved = savedRadio.isSelected() ? getSelectedSavedMethod() : null;
+        cardCvv.setEnabled(card || (saved != null && saved.getType() == PaymentType.CARD));
         irisDetails.setEnabled(iris);
         saveMethod.setEnabled(card || iris);
     }
@@ -252,6 +264,32 @@ public class PaymentView extends JPanel {
         payButton.setEnabled(!paying);
         cancelButton.setEnabled(!paying);
         payButton.setText(paying ? "Πληρωμή..." : "ΠΛΗΡΩΜΗ ▶");
+        cancelButton.setText("Ακύρωση κράτησης");
+        applyPromo.setEnabled(!paying); // το ποσό δεν αλλάζει όσο στέλνεται η χρέωση
+    }
+
+    /**
+     * IRIS: η πληρωμή περιμένει την έγκριση του πελάτη. Η πληρωμή δεν ξαναστέλνεται, αλλά ο πελάτης
+     * μπορεί να την εγκαταλείψει (οδηγός §5.4).
+     */
+    public void setAwaitingApproval(String message) {
+        payButton.setEnabled(false);
+        payButton.setText("Αναμονή έγκρισης...");
+        applyPromo.setEnabled(false);
+        cancelButton.setEnabled(true);
+        cancelButton.setText("Εγκατάλειψη πληρωμής");
+        showPaymentStatus(message, false);
+    }
+
+    /** Μήνυμα κατάστασης της πληρωμής κάτω από τη φόρμα (κόκκινο για απόρριψη). Κενό: τίποτα. */
+    public void showPaymentStatus(String message, boolean error) {
+        if (message == null || message.isBlank()) {
+            paymentStatus.setText(" ");
+            return;
+        }
+        paymentStatus.setForeground(error ? Color.RED.darker() : getForeground());
+        paymentStatus.setText("<html>" + message.replace("&", "&amp;").replace("<", "&lt;")
+                .replace("\n", "<br>") + "</html>");
     }
 
     /** Καθαρίζει όλα τα πεδία κωδικού προσφοράς και στοιχείων πληρωμής. */
@@ -263,6 +301,8 @@ public class PaymentView extends JPanel {
         cardCvv.setText("");
         irisDetails.setText("");
         saveMethod.setSelected(false);
+        showPaymentStatus(null, false);
+        setPaying(false);
     }
 
     // ---------------- Χρόνος δέσμευσης (FR-BK-05) ----------------
@@ -277,6 +317,21 @@ public class PaymentView extends JPanel {
     /** Σταματά το χρονόμετρο αντίστροφης μέτρησης δέσμευσης. */
     public void stopCountdown() {
         timer.stop();
+    }
+
+    /** Όσο εκκρεμεί μια πληρωμή IRIS η δέσμευση δεν λήγει: η μέτρηση σταματά εκεί που είναι. */
+    public void pauseCountdown() {
+        timer.stop();
+        countdown.setText("Οι θέσεις μένουν δεσμευμένες όσο εκκρεμεί η πληρωμή");
+        countdown.setForeground(getForeground());
+    }
+
+    /** Η μέτρηση συνεχίζει από εκεί που σταμάτησε (π.χ. μετά από απόρριψη της πληρωμής IRIS). */
+    public void resumeCountdown() {
+        showCountdown();
+        if (secondsLeft > 0) {
+            timer.restart();
+        }
     }
 
     /** Μειώνει τον χρόνο δέσμευσης κατά 1 δευτερόλεπτο και ειδοποιεί στη λήξη. */
