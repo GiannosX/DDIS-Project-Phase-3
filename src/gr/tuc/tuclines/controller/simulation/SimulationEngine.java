@@ -66,6 +66,23 @@ public class SimulationEngine {
 
     private final Map<Port, List<String>> seenBulletins = new HashMap<>();
 
+    /** Το mock server δέχεται διάστημα το πολύ 14 ημερών (336 ωρών) ανά κλήση (οδηγός §1.3). */
+    private static final Duration MAX_FETCH_WINDOW =
+            Duration.ofHours(336);
+
+    /**
+     * Ως εδώ έχουν ανακτηθεί τα δελτία καιρού. Προχωρά μόνο μετά από επιτυχία,
+     * ώστε μετά από βλάβη το επόμενο βήμα να ζητήσει και το διάστημα που χάθηκε.
+     */
+    private LocalDateTime weatherFetchedUntil;
+
+    /**
+     * Το κλείδωμα των δεδομένων. Το βήμα το κρατά μόνο στην τοπική επεξεργασία, όχι όσο
+     * περιμένει τον server, ώστε ο χρήστης να μην περιμένει ποτέ το δίκτυο. Η GUI ορίζει
+     * εδώ την facade της, που κλειδώνει με τον ίδιο τρόπο τις κρατήσεις.
+     */
+    private Object dataLock = new Object();
+
     private final List<SimulationObserver> observers = new ArrayList<>();
 
     /** Monitor: τρέχει βήμα; και ποιο νήμα το τρέχει. */
@@ -113,6 +130,7 @@ public class SimulationEngine {
 
         private final TimeAction expireCustomerHolds;
         private final TimeAction expireAgencyHolds;
+        private final WindowAction fetchAgencyRequests;
         private final WindowAction processAgencyRequests;
         private final WindowAction submitResults;
 
@@ -122,11 +140,33 @@ public class SimulationEngine {
                 WindowAction processAgencyRequests,
                 WindowAction submitResults) {
 
+            this(expireCustomerHolds,
+                    expireAgencyHolds,
+                    (from, to) -> {},
+                    processAgencyRequests,
+                    submitResults);
+        }
+
+        /**
+         * Τα τρία μέρη του βήματος (workflow Β): η ανάκτηση των αιτημάτων γίνεται
+         * χωρίς το κλείδωμα των δεδομένων, η επεξεργασία τους με αυτό, και η
+         * αποστολή των αποτελεσμάτων πάλι χωρίς αυτό.
+         */
+        public StepHooks(
+                TimeAction expireCustomerHolds,
+                TimeAction expireAgencyHolds,
+                WindowAction fetchAgencyRequests,
+                WindowAction processAgencyRequests,
+                WindowAction submitResults) {
+
             this.expireCustomerHolds =
                     Objects.requireNonNull(expireCustomerHolds);
 
             this.expireAgencyHolds =
                     Objects.requireNonNull(expireAgencyHolds);
+
+            this.fetchAgencyRequests =
+                    Objects.requireNonNull(fetchAgencyRequests);
 
             this.processAgencyRequests =
                     Objects.requireNonNull(processAgencyRequests);
@@ -143,6 +183,11 @@ public class SimulationEngine {
         public TimeAction expireAgencyHolds() {
 
             return expireAgencyHolds;
+        }
+
+        public WindowAction fetchAgencyRequests() {
+
+            return fetchAgencyRequests;
         }
 
         public WindowAction processAgencyRequests() {
@@ -177,6 +222,10 @@ public class SimulationEngine {
                         other.expireAgencyHolds)
 
                     && Objects.equals(
+                        fetchAgencyRequests,
+                        other.fetchAgencyRequests)
+
+                    && Objects.equals(
                         processAgencyRequests,
                         other.processAgencyRequests)
 
@@ -191,6 +240,7 @@ public class SimulationEngine {
             return Objects.hash(
                     expireCustomerHolds,
                     expireAgencyHolds,
+                    fetchAgencyRequests,
                     processAgencyRequests,
                     submitResults);
         }
@@ -202,6 +252,8 @@ public class SimulationEngine {
                     + expireCustomerHolds
                     + ", expireAgencyHolds="
                     + expireAgencyHolds
+                    + ", fetchAgencyRequests="
+                    + fetchAgencyRequests
                     + ", processAgencyRequests="
                     + processAgencyRequests
                     + ", submitResults="
@@ -357,6 +409,7 @@ public class SimulationEngine {
         private final LocalDateTime to;
         private final int weatherReports;
         private final List<SailingChange> changes;
+        private final boolean weatherAvailable;
 
         public StepResult(
                 LocalDateTime from,
@@ -364,10 +417,25 @@ public class SimulationEngine {
                 int weatherReports,
                 List<SailingChange> changes) {
 
+            this(from, to, weatherReports, changes, true);
+        }
+
+        /**
+         * @param weatherAvailable false όταν η υπηρεσία καιρού δεν απάντησε: ισχύουν τα
+         *                         τελευταία γνωστά δελτία και το διάστημα ζητείται ξανά
+         */
+        public StepResult(
+                LocalDateTime from,
+                LocalDateTime to,
+                int weatherReports,
+                List<SailingChange> changes,
+                boolean weatherAvailable) {
+
             this.from = from;
             this.to = to;
             this.weatherReports = weatherReports;
             this.changes = List.copyOf(changes);
+            this.weatherAvailable = weatherAvailable;
         }
 
         public LocalDateTime from() {
@@ -390,6 +458,11 @@ public class SimulationEngine {
             return changes;
         }
 
+        public boolean weatherAvailable() {
+
+            return weatherAvailable;
+        }
+
         @Override
         public boolean equals(Object obj) {
 
@@ -406,7 +479,8 @@ public class SimulationEngine {
             return Objects.equals(from, other.from)
                     && Objects.equals(to, other.to)
                     && weatherReports == other.weatherReports
-                    && Objects.equals(changes, other.changes);
+                    && Objects.equals(changes, other.changes)
+                    && weatherAvailable == other.weatherAvailable;
         }
 
         @Override
@@ -416,7 +490,8 @@ public class SimulationEngine {
                     from,
                     to,
                     weatherReports,
-                    changes);
+                    changes,
+                    weatherAvailable);
         }
 
         @Override
@@ -425,7 +500,8 @@ public class SimulationEngine {
             return "StepResult[from=" + from
                     + ", to=" + to
                     + ", weatherReports=" + weatherReports
-                    + ", changes=" + changes + "]";
+                    + ", changes=" + changes
+                    + ", weatherAvailable=" + weatherAvailable + "]";
         }
     }
 
@@ -560,6 +636,15 @@ public class SimulationEngine {
 
         end = to;
 
+        // Τα δελτία ζητούνται από την αρχή της προσομοίωσης, ή από εκεί που
+        // σταμάτησε η προηγούμενη επιτυχής ανάκτηση.
+
+        if (weatherFetchedUntil == null
+                || weatherFetchedUntil.isAfter(from)) {
+
+            weatherFetchedUntil = from;
+        }
+
         resume();
 
         weatherPolicy.reset();
@@ -611,14 +696,43 @@ public class SimulationEngine {
 
         try {
 
-            StepResult result = processHour(from, to);
+            // 1 · ΛΗΨΗ, χωρίς το κλείδωμα των δεδομένων.
 
-            synchronized (this) {
+            Fetched fetched = fetch(from, to);
+
+            // 2 · ΤΟΠΙΚΗ ΕΠΕΞΕΡΓΑΣΙΑ. Το ρολόι πάει στο to, ώστε ό,τι γίνει
+            // στο βήμα (λήξεις, ειδοποιήσεις) να έχει τη δική του ώρα.
+
+            StepResult result;
+
+            synchronized (dataLock) {
 
                 clock.set(to);
 
-                last = to;
+                try {
+
+                    result = processHour(from, to, fetched);
+
+                } catch (RuntimeException e) {
+
+                    clock.set(from);
+
+                    throw e;
+                }
+
+                synchronized (this) {
+
+                    last = to;
+
+                    // Το «τελευταίο fetch» προχωρά μόνο αφού τα δελτία καταχωρηθούν.
+
+                    weatherFetchedUntil = fetched.fetchedUntil;
+                }
             }
+
+            // 3 · ΑΠΟΣΤΟΛΗ, πάλι χωρίς κλείδωμα.
+
+            send(from, to);
 
             // Δεν κρατάμε το κλείδωμα όσο καλείται η GUI.
 
@@ -715,40 +829,159 @@ public class SimulationEngine {
         }
     }
 
-    private StepResult processHour(
+    /** Ως εδώ έχουν ανακτηθεί τα δελτία καιρού, για να συνεχίσει από εκεί μετά από επανεκκίνηση. */
+    public synchronized LocalDateTime getWeatherFetchedUntil() {
+
+        return weatherFetchedUntil;
+    }
+
+    public synchronized void setWeatherFetchedUntil(
+            LocalDateTime fetchedUntil) {
+
+        weatherFetchedUntil = fetchedUntil;
+    }
+
+    /** Ορίζεται μία φορά, πριν από το πρώτο βήμα. */
+    public void setDataLock(Object lock) {
+
+        dataLock = Objects.requireNonNull(lock);
+    }
+
+    /** Ό,τι έφερε η ΛΗΨΗ ενός βήματος. */
+    private static final class Fetched {
+
+        private final List<WeatherReport> reports;
+        private final boolean weatherAvailable;
+        private final LocalDateTime fetchedUntil;
+
+        private Fetched(
+                List<WeatherReport> reports,
+                boolean weatherAvailable,
+                LocalDateTime fetchedUntil) {
+
+            this.reports = List.copyOf(reports);
+            this.weatherAvailable = weatherAvailable;
+            this.fetchedUntil = fetchedUntil;
+        }
+    }
+
+    /**
+     * 1 · ΛΗΨΗ. Δελτία καιρού για το (τελευταία επιτυχία, to], σε κομμάτια το πολύ 14
+     * ημερών, και τα αιτήματα πρακτορείων. Αν ο καιρός δεν απαντήσει, το βήμα συνεχίζει
+     * με τα τελευταία γνωστά δελτία και το διάστημα ζητείται ξανά στο επόμενο βήμα.
+     */
+    private Fetched fetch(
             LocalDateTime from,
             LocalDateTime to) {
+
+        LocalDateTime chunkFrom;
+
+        synchronized (this) {
+
+            if (weatherFetchedUntil == null
+                    || weatherFetchedUntil.isAfter(from)) {
+
+                weatherFetchedUntil = from;
+            }
+
+            chunkFrom = weatherFetchedUntil;
+        }
+
+        List<WeatherReport> reports = new ArrayList<>();
+
+        boolean available = true;
+
+        while (chunkFrom.isBefore(to)) {
+
+            LocalDateTime chunkTo = chunkFrom.plus(MAX_FETCH_WINDOW);
+
+            if (chunkTo.isAfter(to)) {
+
+                chunkTo = to;
+            }
+
+            try {
+
+                for (WeatherReport report
+                        : weatherService.fetch(chunkFrom, chunkTo)) {
+
+                    if (report.getReceivedAt().isAfter(chunkFrom)
+                            && !report.getReceivedAt().isAfter(chunkTo)) {
+
+                        reports.add(report);
+
+                    } else {
+
+                        System.err.println(
+                                "Weather report outside ("
+                                + chunkFrom + ", " + chunkTo
+                                + "] ignored: " + report.getBulletinId());
+                    }
+                }
+
+            } catch (GatewayException | RuntimeException e) {
+
+                System.err.println(
+                        "Weather service failed for ("
+                        + chunkFrom + ", " + chunkTo + "]: "
+                        + e.getMessage()
+                        + ". The last known bulletins stay in force.");
+
+                available = false;
+
+                break;
+            }
+
+            chunkFrom = chunkTo;
+        }
+
+        // Τα αιτήματα πρακτορείων: ο AgencyRequestProcessor κρατά το δικό του
+        // «τελευταίο fetch» και τα κρατά μέχρι την επεξεργασία.
+
+        try {
+
+            hooks.fetchAgencyRequests().execute(from, to);
+
+        } catch (Exception e) {
+
+            System.err.println(
+                    "Agency requests not fetched: " + e.getMessage());
+        }
+
+        return new Fetched(reports, available, chunkFrom);
+    }
+
+    /** 3 · ΑΠΟΣΤΟΛΗ. Ό,τι αποτύχει μένει «εκκρεμές» και ξαναστέλνεται στο επόμενο βήμα. */
+    private void send(
+            LocalDateTime from,
+            LocalDateTime to) {
+
+        try {
+
+            hooks.submitResults().execute(from, to);
+
+        } catch (Exception e) {
+
+            System.err.println(
+                    "Results not sent, they stay pending: "
+                    + e.getMessage());
+        }
+    }
+
+    /** 2 · ΤΟΠΙΚΗ ΕΠΕΞΕΡΓΑΣΙΑ: χωρίς κλήσεις δικτύου. */
+    private StepResult processHour(
+            LocalDateTime from,
+            LocalDateTime to,
+            Fetched fetched) {
 
         System.out.println();
 
         System.out.println(
                 "Processing: " + from + " -> " + to);
 
-        // 1. Ανάκτηση καιρού.
+        // 1. Καταχώρηση των νέων δελτίων (ήρθαν στη ΛΗΨΗ).
 
-        List<WeatherReport> reports;
-
-        try {
-
-            reports = List.copyOf(
-                    weatherService.fetch(from, to));
-
-        } catch (GatewayException e) {
-
-            throw new IllegalStateException(
-                    "Weather service failed. Step not completed.",
-                    e);
-        }
-
-        for (WeatherReport report : reports) {
-
-            if (!report.getReceivedAt().isAfter(from)
-                    || report.getReceivedAt().isAfter(to)) {
-
-                throw new IllegalStateException(
-                        "Weather report outside current step.");
-            }
-        }
+        List<WeatherReport> reports = fetched.reports;
 
         registerWeatherReports(reports);
 
@@ -955,23 +1188,14 @@ public class SimulationEngine {
             action.execute();
         }
 
-        // 6. Αποστολή εκκρεμών αποτελεσμάτων.
-
-        try {
-
-            hooks.submitResults().execute(from, to);
-
-        } catch (Exception e) {
-
-            throw new IllegalStateException(
-                    "Result submission failed.", e);
-        }
+        // Η αποστολή των αποτελεσμάτων γίνεται μετά, στην ΑΠΟΣΤΟΛΗ.
 
         return new StepResult(
                 from,
                 to,
                 reports.size(),
-                changes);
+                changes,
+                fetched.weatherAvailable);
     }
 
     /**

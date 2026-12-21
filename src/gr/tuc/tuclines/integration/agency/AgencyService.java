@@ -18,8 +18,22 @@ public interface AgencyService {
     void submitResults(List<AgencyResult> results) throws GatewayException;
 
     /**
+     * Κρατά τα αποτελέσματα για την επόμενη αποστολή ({@link #flushOutbox()}), χωρίς κλήση
+     * δικτύου. Μια υλοποίηση χωρίς Outbox τα υποβάλλει αμέσως.
+     */
+    default void queueResults(List<AgencyResult> results) {
+        try {
+            submitResults(results);
+        } catch (GatewayException e) {
+            System.err.println("[AgencyService] Results not submitted: " + e.getMessage());
+        }
+    }
+
+    /**
      * Δηλώνει πώληση, κράτηση ή ακύρωση εκτός πρακτορείων (WEB / TICKET_OFFICE)
      * στο Agency Service (§3.4), ώστε τα πρακτορεία να βλέπουν σωστή διαθεσιμότητα.
+     * Η δήλωση καταγράφεται τοπικά «προς αποστολή» και στέλνεται στο παρασκήνιο, ώστε
+     * η οθόνη που έκανε την πώληση να μην περιμένει τον server.
      *
      * @param occurredAt η ώρα της προσομοίωσης που έγινε η πώληση ή η ακύρωση
      */

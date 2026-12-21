@@ -87,6 +87,8 @@ public class AgencyRequestProcessor {
      * Ορίζεται στην πρώτη κλήση, ακόμη κι αν η πρώτη ανάκτηση αποτύχει.
      */
     private LocalDateTime lastSuccessfulTo;
+    /** Αιτήματα της ΛΗΨΗΣ που δεν έχουν ακόμη επεξεργαστεί. */
+    private final List<AgencyRequest> fetchedRequests = new ArrayList<>();
 
     /** Αποθηκεύει το mapping passengerIndex -> Passenger και vehicleIndex -> Vehicle για μερικό CANCEL. */
     private final Map<String, Map<Integer, Passenger>> issuedPassengersByRef = new HashMap<>();
@@ -125,38 +127,50 @@ public class AgencyRequestProcessor {
     // ------------------------------------------------------------------
 
     /**
-     * Εκτελεί το βήμα επεξεργασίας πρακτορείων για το διάστημα (from, to] (FR-AGN-01..05).
-     * 1) Ξαναστέλνει εκκρεμή αποτελέσματα/δηλώσεις του Outbox (NFR-05).
-     * 2) Ανακτά αιτήματα από το (effectiveFrom, to] — αν προηγούμενο βήμα απέτυχε, επεκτείνει το παράθυρο,
-     *    σε κομμάτια το πολύ 14 ημερών (όριο του server).
-     * 3) Αγνοεί ήδη επεξεργασμένα requestId.
-     * 4) Ταξινομεί βάσει της ενεργής PriorityPolicy (FR-ADM-04).
-     * 5) Επεξεργάζεται κάθε αίτημα (ποτέ crash: άκυρο → REJECTED).
-     * 6) Υποβάλλει τα αποτελέσματα μέσω AgencyService (με Outbox fallback).
+     * Όλο το βήμα πρακτορείων για το διάστημα (from, to] (FR-AGN-01..05): ΛΗΨΗ με
+     * {@link #fetchRequests}, ΤΟΠΙΚΗ ΕΠΕΞΕΡΓΑΣΙΑ με {@link #processFetched} και ΑΠΟΣΤΟΛΗ
+     * των αποτελεσμάτων (με Outbox σε αποτυχία). Η προσομοίωση καλεί τα τρία μέρη χωριστά,
+     * ώστε το δίκτυο να μην κρατά κλειδωμένα τα δεδομένα.
      */
     public List<AgencyResult> processStep(LocalDateTime from, LocalDateTime to) {
         Objects.requireNonNull(from, "from");
         Objects.requireNonNull(to, "to");
-
-        // 1. Retry any pending results or sales events from previous failed steps (NFR-05)
+        agencyService.flushOutbox(); // results or sales events of earlier failed steps (NFR-05)
+        fetchRequests(from, to);
+        List<AgencyResult> results = processFetched(to);
         agencyService.flushOutbox();
+        return results;
+    }
 
-        // 2. Fetch requests — if an earlier step failed, recover from lastSuccessfulTo.
-        //    On the first call the watermark starts at 'from', so a failed first fetch is retried too.
+    /**
+     * 1 · ΛΗΨΗ: ανακτά τα αιτήματα από το (τελευταία επιτυχία, to], σε κομμάτια το πολύ 14
+     * ημερών (όριο του server), και τα κρατά μέχρι την {@link #processFetched}. Κάθε requestId
+     * κρατιέται μία φορά, ακόμη κι αν έρθει δύο φορές στην ίδια απάντηση (οδηγός §1.3).
+     */
+    public void fetchRequests(LocalDateTime from, LocalDateTime to) {
+        Objects.requireNonNull(from, "from");
+        Objects.requireNonNull(to, "to");
+
+        // If an earlier step failed, recover from lastSuccessfulTo.
+        // On the first call the watermark starts at 'from', so a failed first fetch is retried too.
         if (lastSuccessfulTo == null) {
             lastSuccessfulTo = from;
         }
-        LocalDateTime queryFrom = lastSuccessfulTo.isBefore(from) ? lastSuccessfulTo : from;
+        LocalDateTime chunkFrom = lastSuccessfulTo.isBefore(from) ? lastSuccessfulTo : from;
 
-        List<AgencyRequest> fetched = new ArrayList<>();
-        LocalDateTime chunkFrom = queryFrom;
+        Set<String> waiting = new HashSet<>();
+        for (AgencyRequest req : fetchedRequests) {
+            waiting.add(req.getRequestId());
+        }
         while (chunkFrom.isBefore(to)) {
             LocalDateTime chunkTo = chunkFrom.plus(MAX_FETCH_WINDOW);
             if (chunkTo.isAfter(to)) {
                 chunkTo = to;
             }
             try {
-                fetched.addAll(agencyService.fetchRequests(chunkFrom, chunkTo));
+                for (AgencyRequest req : agencyService.fetchRequests(chunkFrom, chunkTo)) {
+                    keep(req, waiting);
+                }
                 lastSuccessfulTo = chunkTo; // Advance watermark ONLY after successful fetch & parse (§7)
             } catch (GatewayException e) {
                 System.err.println("[AgencyRequestProcessor] Failed to fetch requests for ("
@@ -165,43 +179,47 @@ public class AgencyRequestProcessor {
             }
             chunkFrom = chunkTo;
         }
+    }
 
-        // 3. Deduplicate already processed requestIds (§1.3)
-        List<AgencyRequest> fresh = new ArrayList<>();
-        for (AgencyRequest req : fetched) {
-            if (req.getRequestId() == null || req.getRequestId().isBlank()) {
-                continue;
-            }
-            if (processedRequestIds.contains(req.getRequestId())) {
-                continue;
-            }
-            fresh.add(req);
+    /** Each requestId once (guide §1.3): not if already processed, or already waiting from this or an earlier answer. */
+    private void keep(AgencyRequest req, Set<String> waiting) {
+        String id = req.getRequestId();
+        if (id == null || id.isBlank()) {
+            return; // guide §3.3: logged by the mapper, nothing is submitted
         }
+        if (processedRequestIds.contains(id) || !waiting.add(id)) {
+            System.out.println("[AgencyRequestProcessor] Request " + id + " seen again, ignored.");
+            return;
+        }
+        fetchedRequests.add(req);
+    }
 
-        if (fresh.isEmpty()) {
+    /**
+     * 2 · ΤΟΠΙΚΗ ΕΠΕΞΕΡΓΑΣΙΑ, χωρίς κλήσεις δικτύου: τα αιτήματα της ΛΗΨΗΣ με τη σειρά της
+     * ενεργής PriorityPolicy (FR-ADM-04), ένα αποτέλεσμα για το καθένα (ποτέ crash: άκυρο →
+     * REJECTED). Τα αποτελέσματα μένουν στο Outbox μέχρι την αποστολή.
+     */
+    public List<AgencyResult> processFetched(LocalDateTime to) {
+        Objects.requireNonNull(to, "to");
+        if (fetchedRequests.isEmpty()) {
             return new ArrayList<>();
         }
 
-        // 4. Order by active priority policy (FR-ADM-04)
+        // Order by active priority policy (FR-ADM-04)
         PriorityPolicy policy = activePriorityPolicy();
-        List<AgencyRequest> ordered = policy.order(fresh);
+        List<AgencyRequest> ordered = policy.order(new ArrayList<>(fetchedRequests));
 
-        // 5. Process each request safely
+        // Process each request safely
         List<AgencyResult> results = new ArrayList<>(ordered.size());
         for (AgencyRequest req : ordered) {
             AgencyResult res = processSingle(req, to);
             processedRequestIds.add(req.getRequestId());
+            fetchedRequests.remove(req);
             results.add(res);
         }
 
-        // 6. Submit results (Outbox preserves them if the server fails transiently)
-        try {
-            agencyService.submitResults(results);
-        } catch (GatewayException e) {
-            System.err.println("[AgencyRequestProcessor] Failed to submit " + results.size()
-                    + " results (kept in Outbox for retry): " + e.getMessage());
-        }
-
+        // Kept for the next sending (the Outbox keeps them if the server fails transiently)
+        agencyService.queueResults(results);
         return results;
     }
 
@@ -265,6 +283,11 @@ public class AgencyRequestProcessor {
 
     public LocalDateTime getLastSuccessfulTo() {
         return lastSuccessfulTo;
+    }
+
+    /** Μετά από επανεκκίνηση: η ανάκτηση συνεχίζει από εκεί που είχε μείνει (NFR-05). */
+    public void setLastSuccessfulTo(LocalDateTime fetchedUntil) {
+        this.lastSuccessfulTo = fetchedUntil;
     }
 
     // ------------------------------------------------------------------

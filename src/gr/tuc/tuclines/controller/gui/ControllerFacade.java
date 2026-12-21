@@ -66,6 +66,8 @@ import gr.tuc.tuclines.persistence.dao.DAOFactory;
  * <p>
  * Οι μέθοδοι που αλλάζουν δεδομένα είναι synchronized: η προσομοίωση τρέχει σε δικό της νήμα
  * (SwingWorker) και δεν πρέπει να μπλέκεται με μια κράτηση που γίνεται την ίδια στιγμή (NFR-07).
+ * Το βήμα κρατά το κλείδωμα μόνο στην τοπική επεξεργασία: όσο περιμένει τον server (λήψη,
+ * αποστολή) οι οθόνες δουλεύουν κανονικά.
  * <p>
  * [Lab 10 — Observer] ConcreteObserver του {@link SimulationEngine}: από κάθε {@link StepResult}
  * φτιάχνει τις γραμμές που δείχνει η οθόνη της προσομοίωσης (FR-SIM-03).
@@ -110,12 +112,15 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
         schedule = new ScheduleController(notifications, payments);
         agencies = new AgencyRequestProcessor(agencyService);
 
+        // Workflow Β: ΛΗΨΗ και ΑΠΟΣΤΟΛΗ χωρίς το κλείδωμα της facade, ΤΟΠΙΚΗ ΕΠΕΞΕΡΓΑΣΙΑ με αυτό.
         StepHooks hooks = new StepHooks(
                 now -> noteExpired(bookings.expireHolds(now)),
                 now -> agencies.expireHolds(now),
-                (from, to) -> processAgencies(from, to),
+                (from, to) -> agencies.fetchRequests(from, to),
+                (from, to) -> processAgencies(to),
                 (from, to) -> agencyService.flushOutbox());
         engine = new SimulationEngine(weatherService, hooks, payments, notifications);
+        engine.setDataLock(this);
         engine.attach(this);
     }
 
@@ -149,16 +154,21 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
         suggestedEnd = saved.getSimulationEnd().isAfter(simulatedUntil)
                 ? saved.getSimulationEnd()
                 : simulatedUntil.plusDays(1);
+        // Αιτήματα και δελτία ζητούνται από εκεί που είχε μείνει η τελευταία επιτυχής ανάκτηση.
+        agencies.setLastSuccessfulTo(saved.getAgencyFetchedUntil());
+        engine.setWeatherFetchedUntil(saved.getWeatherFetchedUntil());
     }
 
     /** Το ρολόι και οι ρυθμίσεις, για να συνεχίσει από εδώ η επόμενη φορά. */
     private void storeSettings() {
-        dao.getSettingsDAO().storeSettings(new SystemSettings(clock.now(), suggestedEnd));
+        dao.getSettingsDAO().storeSettings(new SystemSettings(clock.now(), suggestedEnd,
+                agencies.getLastSuccessfulTo(), engine.getWeatherFetchedUntil()));
     }
 
     /**
-     * Καλείται όταν κλείνει το παράθυρο. Περιμένει να τελειώσει το βήμα που τρέχει, ώστε τα
-     * αρχεία να μη μείνουν στη μέση.
+     * Καλείται όταν κλείνει το παράθυρο. Περιμένει να τελειώσει η τοπική επεξεργασία του βήματος
+     * που τρέχει, ώστε τα αρχεία να μη μείνουν στη μέση. Ό,τι δεν πρόλαβε να σταλεί μένει στα
+     * εκκρεμή και στέλνεται την επόμενη φορά.
      */
     @Override
     public synchronized void close() {
@@ -478,20 +488,24 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
     // ------------------------------------------------------------------
 
     @Override
-    public synchronized void startSimulation(LocalDateTime from, LocalDateTime to) {
-        if (!to.isAfter(from)) {
-            throw new IllegalArgumentException("Η λήξη πρέπει να είναι μετά την έναρξη.");
+    public void startSimulation(LocalDateTime from, LocalDateTime to) {
+        synchronized (this) {
+            if (!to.isAfter(from)) {
+                throw new IllegalArgumentException("Η λήξη πρέπει να είναι μετά την έναρξη.");
+            }
+            if (Duration.between(from, to).toMinutes() % 60 != 0) {
+                throw new IllegalArgumentException("Η διάρκεια της προσομοίωσης πρέπει να είναι σε ακέραιες ώρες.");
+            }
+            if (simulatedUntil != null && from.isBefore(simulatedUntil)) {
+                throw new IllegalArgumentException("Η προσομοίωση έχει ήδη φτάσει στις " + simulatedUntil.format(TIME)
+                        + " και τα δρομολόγια δεν γυρίζουν πίσω.\nΣυνεχίστε από εκεί, ή ανοίξτε ξανά την εφαρμογή.");
+            }
+            completePastSailings(from);
         }
-        if (Duration.between(from, to).toMinutes() % 60 != 0) {
-            throw new IllegalArgumentException("Η διάρκεια της προσομοίωσης πρέπει να είναι σε ακέραιες ώρες.");
+        engine.start(from, to); // Monitor: περιμένει το βήμα που τρέχει, χωρίς να κρατά την facade
+        synchronized (this) {
+            stepNumber = 0;
         }
-        if (simulatedUntil != null && from.isBefore(simulatedUntil)) {
-            throw new IllegalArgumentException("Η προσομοίωση έχει ήδη φτάσει στις " + simulatedUntil.format(TIME)
-                    + " και τα δρομολόγια δεν γυρίζουν πίσω.\nΣυνεχίστε από εκεί, ή ανοίξτε ξανά την εφαρμογή.");
-        }
-        completePastSailings(from);
-        engine.start(from, to);
-        stepNumber = 0;
     }
 
     /**
@@ -533,22 +547,18 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
     }
 
     @Override
-    public synchronized List<String> step() {
-        stepLines.clear();
-        if (engine.hasNext()) {
-            // Ο engine προχωρά το ρολόι μόνο όταν πετύχει το βήμα. Το προχωράμε από πριν, ώστε οι
-            // ειδοποιήσεις του βήματος να έχουν τη δική του ώρα, και σε αποτυχία το γυρίζουμε πίσω.
-            LocalDateTime before = clock.now();
-            clock.advance(Duration.ofHours(1));
-            try {
-                engine.step(); // στο τέλος του βήματος ο engine καλεί την update
-                storeSettings();
-            } catch (RuntimeException e) {
-                clock.set(before);
-                throw e;
-            }
+    public List<String> step() {
+        // Όχι synchronized: ο engine παίρνει το κλείδωμα της facade μόνο για την τοπική
+        // επεξεργασία. Το ρολόι πάει στο τέλος του βήματος μόνο αν το βήμα πετύχει.
+        synchronized (this) {
+            stepLines.clear();
         }
-        return new ArrayList<>(stepLines);
+        if (engine.hasNext()) {
+            engine.step(); // στο τέλος του βήματος ο engine καλεί την update
+        }
+        synchronized (this) {
+            return new ArrayList<>(stepLines);
+        }
     }
 
     @Override
@@ -563,10 +573,15 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
 
     /** [Lab 10 — Observer] Καλείται από τον {@link SimulationEngine} μετά από κάθε βήμα. */
     @Override
-    public void update(StepResult result) {
+    public synchronized void update(StepResult result) {
         simulatedUntil = result.to();
         stepNumber++;
+        storeSettings();
         stepLines.add("── Βήμα " + stepNumber + " · " + result.to().format(TIME) + " ──");
+        if (!result.weatherAvailable()) {
+            stepLines.add("  (!) Η υπηρεσία καιρού δεν απάντησε. Ισχύουν τα τελευταία γνωστά δελτία· "
+                    + "θα ζητηθούν ξανά στο επόμενο βήμα.");
+        }
         if (result.weatherReports() > 0) {
             stepLines.add("  Νέα δελτία καιρού: " + result.weatherReports());
         }
@@ -614,8 +629,8 @@ public class ControllerFacade implements TucLinesFacade, SimulationEngine.Simula
         }
     }
 
-    private void processAgencies(LocalDateTime from, LocalDateTime to) {
-        for (AgencyResult r : agencies.processStep(from, to)) {
+    private void processAgencies(LocalDateTime to) {
+        for (AgencyResult r : agencies.processFetched(to)) {
             stepNotes.add("  Αίτημα πρακτορείου " + r.getRequestId() + ": " + r.getStatus()
                     + (r.getBookingCode() != null ? " (κράτηση " + r.getBookingCode() + ")" : "")
                     + (r.getReason() != null ? " – " + r.getReason() : ""));

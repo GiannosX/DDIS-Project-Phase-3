@@ -26,6 +26,9 @@ public class MeteoSubAdapter implements WeatherService {
             DateTimeFormatter.ofPattern(
                     "uuuu-MM-dd'T'HH:mm:ss");
 
+    /** Πόσες φορές ζητείται ξανά μια απάντηση που δεν διαβάζεται (κομμένη ή άκυρη). */
+    private static final int MAX_ATTEMPTS = 3;
+
     private final NetDataManager gateway;
     private final Function<String, Port> ports;
 
@@ -56,23 +59,40 @@ public class MeteoSubAdapter implements WeatherService {
                     "Invalid time interval.");
         }
 
-        // Ανάκτηση δεδομένων από την εξωτερική υπηρεσία.
+        // Ανάκτηση και έλεγχος μέσα στην ίδια επανάληψη: μια κομμένη ή
+        // άκυρη απάντηση δεν επεξεργάζεται ποτέ μερικώς (οδηγός §5).
 
-        String json = gateway.getMeteoBulletins(
-                from.format(FORMAT),
-                to.format(FORMAT));
+        Exception lastError = null;
 
-        // Προσαρμογή των δεδομένων στο εσωτερικό μοντέλο.
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
 
-        try {
+            String body = gateway.getMeteoBulletins(
+                    from.format(FORMAT),
+                    to.format(FORMAT));
 
-            return parseReports(json, from, to);
+            try {
 
-        } catch (RuntimeException e) {
+                return parseReports(body, from, to);
 
-            throw new IllegalStateException(
-                    "Invalid MeteoSub response.", e);
+            } catch (RuntimeException e) {
+
+                lastError = e;
+
+                System.err.println(
+                        "Invalid MeteoSub response (attempt "
+                        + attempt + "/" + MAX_ATTEMPTS + "): "
+                        + e.getMessage());
+            }
         }
+
+        // Όπως μια βλάβη της υπηρεσίας: το διάστημα ζητείται ξανά στο επόμενο βήμα.
+
+        throw new GatewayException(
+                "Invalid MeteoSub response: "
+                + lastError.getMessage(),
+                200,
+                true,
+                lastError);
     }
 
     /**
@@ -109,18 +129,26 @@ public class MeteoSubAdapter implements WeatherService {
 
         for (Object item : bulletins) {
 
-            if (!(item instanceof Map<?, ?>)) {
+            // Άκυρη εγγραφή (Bft εκτός 0–12, άγνωστο λιμάνι,
+            // valid_to ≤ valid_from): απορρίπτεται μόνο αυτή.
 
-                throw new IllegalArgumentException(
-                        "Invalid bulletin.");
+            try {
+
+                if (!(item instanceof Map<?, ?>)) {
+
+                    throw new IllegalArgumentException(
+                            "Invalid bulletin.");
+                }
+
+                reports.add(convertBulletin(
+                        (Map<?, ?>) item, from, to));
+
+            } catch (RuntimeException e) {
+
+                System.err.println(
+                        "MeteoSub bulletin ignored: "
+                        + e.getMessage());
             }
-
-            Map<?, ?> bulletin = (Map<?, ?>) item;
-
-            WeatherReport report =
-                    convertBulletin(bulletin, from, to);
-
-            reports.add(report);
         }
 
         return List.copyOf(reports);
@@ -142,7 +170,7 @@ public class MeteoSubAdapter implements WeatherService {
 
             ban = false;
 
-        } else if ("SAILING_BAN".equals(kind)) {
+        } else if ("DEPARTURE_BAN".equals(kind)) {
 
             ban = true;
 

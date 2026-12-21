@@ -172,20 +172,36 @@ public class SimulationFinalTest {
             System.out.println(action);
         }
 
-        // Έλεγχος αποτυχίας ανάκτησης καιρού.
+        // Αποτυχία του καιρού (workflow §5): το βήμα συνεχίζει με τα τελευταία
+        // γνωστά δελτία, και το επόμενο βήμα ζητά ξανά το διάστημα που χάθηκε.
+
+        List<LocalDateTime> asked = new ArrayList<>();
+
+        boolean[] weatherDown = {true};
 
         SimulationEngine failingEngine =
                 new SimulationEngine(
 
                         (from, to) -> {
 
-                            throw new IllegalStateException(
-                                    "Simulated weather failure");
+                            asked.add(from);
+
+                            if (weatherDown[0]) {
+
+                                throw new IllegalStateException(
+                                        "Simulated weather failure");
+                            }
+
+                            return List.of();
                         },
 
                         List.of());
 
-        failingEngine.start(start, end);
+        List<SimulationEngine.StepResult> results = new ArrayList<>();
+
+        failingEngine.attach(results::add);
+
+        failingEngine.start(start, start.plusHours(2));
 
         boolean failureDetected = false;
 
@@ -198,16 +214,25 @@ public class SimulationFinalTest {
             failureDetected = true;
         }
 
-        check("Failure detected", failureDetected);
+        check("Weather failure does not stop the step", !failureDetected);
 
-        check("Clock unchanged after failure",
+        check("Clock moved after the step",
 
                 SimulationClock.getInstance()
-                        .now().equals(start));
+                        .now().equals(start.plusHours(1)));
 
-        check("Failed step remains pending",
+        check("The step says the weather was missing",
 
-                failingEngine.hasNext());
+                !results.get(0).weatherAvailable());
+
+        weatherDown[0] = false;
+
+        failingEngine.step();
+
+        check("The next step asks again from the last success",
+
+                asked.get(asked.size() - 1).equals(start)
+                && results.get(1).weatherAvailable());
 
         System.out.println("-----------------------------");
 

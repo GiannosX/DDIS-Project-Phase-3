@@ -42,6 +42,8 @@ public class FsSettingsDao extends FsDao<SystemSettings> implements SettingsDAO 
         f.put("code", KEY);
         f.put("currentTime", settings.getCurrentTime());
         f.put("simulationEnd", settings.getSimulationEnd());
+        f.put("agencyFetchedUntil", settings.getAgencyFetchedUntil());
+        f.put("weatherFetchedUntil", settings.getWeatherFetchedUntil());
         f.put("cancelDelayLimit", policy.getCancelDelayLimit());
         f.put("freeCancelDelayLimit", policy.getFreeCancelDelayLimit());
         f.put("warningBeaufortLimit", policy.getWarningBeaufortLimit());
@@ -54,6 +56,7 @@ public class FsSettingsDao extends FsDao<SystemSettings> implements SettingsDAO 
     protected SystemSettings unMarshal(Map<String, Object> f) {
         OperatingPolicy.getInstance().update(integer(f, "cancelDelayLimit"), integer(f, "freeCancelDelayLimit"),
                 integer(f, "warningBeaufortLimit"), integer(f, "holdDuration"), text(f, "agencyPriority"));
-        return new SystemSettings(time(f, "currentTime"), time(f, "simulationEnd"));
+        return new SystemSettings(time(f, "currentTime"), time(f, "simulationEnd"),
+                time(f, "agencyFetchedUntil"), time(f, "weatherFetchedUntil"));
     }
 }

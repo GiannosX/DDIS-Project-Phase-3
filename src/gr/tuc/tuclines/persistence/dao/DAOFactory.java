@@ -50,6 +50,7 @@ public abstract class DAOFactory {
     public abstract SailingTemplateDAO getSailingTemplateDAO();
 
     public abstract SettingsDAO getSettingsDAO();
+    public abstract OutboxDAO getOutboxDAO();
 
     /** Deletes all the data of the family, to start again from the legacy files. */
     public abstract void clear();

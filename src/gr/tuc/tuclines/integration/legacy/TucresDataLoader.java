@@ -25,7 +25,7 @@ import gr.tuc.tuclines.persistence.dao.DAOFactory;
  * A bad row is written to the log as "FILE line N: reason" and skipped, never a crash.
  * At the end, getSummary() gives loaded / rejected per file.
  * <p>
- * Usage: {@code new LegacyImporter().run(gateway);}
+ * Usage: {@code new TucresDataLoader().run(gateway);}
  */
 public class TucresDataLoader {
 

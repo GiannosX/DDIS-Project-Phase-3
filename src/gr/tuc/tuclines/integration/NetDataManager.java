@@ -29,6 +29,11 @@ public class NetDataManager {
 
         /** true: δοκιμάστε ξανά σε επόμενο βήμα. false: λάθος στο δικό μας αίτημα. */
         public boolean isTransient() { return isTransient; }
+
+        /** Το σώμα της απάντησης του server, π.χ. {"detail": "..."} σε 422, ή null. */
+        public String getBody() {
+            return getCause() instanceof MockServerException ? ((MockServerException) getCause()).getBody() : null;
+        }
     }
 
     @FunctionalInterface
@@ -38,6 +43,8 @@ public class NetDataManager {
 
     private static final Predicate<String> JSON_BODY =
             body -> body != null && body.trim().startsWith("{") && body.trim().endsWith("}");
+    private static final Predicate<String> JSON_ARRAY =
+            body -> body != null && body.trim().startsWith("[") && body.trim().endsWith("]");
     private static final Predicate<String> XML_BODY =
             body -> body != null && body.trim().startsWith("<") && body.trim().endsWith(">");
     private static final Predicate<String> ANY_BODY = body -> body != null;
@@ -46,13 +53,20 @@ public class NetDataManager {
     private final int maxAttempts;
 
     public NetDataManager(String apiKey, int timeoutSeconds, int maxAttempts) {
-        this.client = new MockServerClient(MockServerClient.DEFAULT_URL, apiKey, timeoutSeconds);
+        this(null, apiKey, timeoutSeconds, maxAttempts);
+    }
+
+    /** @param baseUrl η διεύθυνση του server· κενή ή null: ο κοινός server του μαθήματος */
+    public NetDataManager(String baseUrl, String apiKey, int timeoutSeconds, int maxAttempts) {
+        String url = baseUrl == null || baseUrl.isBlank() ? MockServerClient.DEFAULT_URL : baseUrl.trim();
+        this.client = new MockServerClient(url, apiKey, timeoutSeconds);
         this.maxAttempts = Math.max(1, maxAttempts);
     }
 
     // ---- Ρυθμίσεις ομάδας ----
     public String getTeam() throws GatewayException { return call(client::getTeam, JSON_BODY); }
-    public String getScenarios() throws GatewayException { return call(client::getScenarios, JSON_BODY); }
+    /** Λίστα JSON ([...]), όχι αντικείμενο. */
+    public String getScenarios() throws GatewayException { return call(client::getScenarios, JSON_ARRAY); }
     public String setSession(String scenario, String anchor) throws GatewayException {
         return call(() -> client.setSession(scenario, anchor), JSON_BODY);
     }

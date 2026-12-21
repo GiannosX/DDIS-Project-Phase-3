@@ -95,10 +95,12 @@ public class ControllerFacadeTest {
 
         FakeAgencyService agencyService = new FakeAgencyService();
         boolean[] weatherDown = {false};
+        List<LocalDateTime> weatherFrom = new ArrayList<>();
         // Ένα απαγορευτικό στο Ηράκλειο στις 3/12, 20:00 – 23:00.
         WeatherService weather = (from, to) -> {
             LocalDateTime issued = LocalDateTime.of(2026, 12, 3, 10, 0);
             List<WeatherReport> reports = new ArrayList<>();
+            weatherFrom.add(from);
             if (weatherDown[0]) {
                 throw new IllegalStateException("connection refused");
             }
@@ -224,10 +226,16 @@ public class ControllerFacadeTest {
                 && first.contains("  Λήξη δέσμευσης κράτησης " + held.getCode()));
         check("the first step does not list past sailings", first.size() == 2);
 
+        // Workflow §5: χωρίς καιρό το βήμα συνεχίζει με τα τελευταία γνωστά δελτία,
+        // και το επόμενο βήμα ζητά ξανά το διάστημα από την τελευταία επιτυχία.
         weatherDown[0] = true;
-        fails("weather service down", null, facade::step);
-        check("a failed step does not move the clock", facade.currentTime().equals(START.plusHours(1)));
+        List<String> down = facade.step();
+        check("weather service down: the step goes on", facade.currentTime().equals(START.plusHours(2))
+                && down.stream().anyMatch(line -> line.contains("Η υπηρεσία καιρού δεν απάντησε")));
         weatherDown[0] = false;
+        facade.step();
+        check("the next step asks the weather again from the last success",
+                weatherFrom.get(weatherFrom.size() - 1).equals(START.plusHours(1)));
 
         stepUntil(facade, START.plusHours(18));
         check("check-in opened 3 hours before", dec1.getStatus() == SailingStatus.CHECK_IN_OPEN);

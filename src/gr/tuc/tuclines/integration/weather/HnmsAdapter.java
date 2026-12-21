@@ -35,6 +35,9 @@ public class HnmsAdapter implements WeatherService {
             DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm")
                     .withResolverStyle(ResolverStyle.STRICT);
 
+    /** Πόσες φορές ζητείται ξανά μια απάντηση που δεν διαβάζεται (κομμένη ή άκυρη). */
+    private static final int MAX_ATTEMPTS = 3;
+
     private final NetDataManager gateway;
     private final Function<String, Port> ports;
 
@@ -65,23 +68,40 @@ public class HnmsAdapter implements WeatherService {
                     "Invalid time interval.");
         }
 
-        // Ανάκτηση δεδομένων από την εξωτερική υπηρεσία.
+        // Ανάκτηση και έλεγχος μέσα στην ίδια επανάληψη: μια κομμένη ή
+        // άκυρη απάντηση δεν επεξεργάζεται ποτέ μερικώς (οδηγός §5).
 
-        String xml = gateway.getHnmsDeltia(
-                from.format(FORMAT),
-                to.format(FORMAT));
+        Exception lastError = null;
 
-        // Προσαρμογή των δεδομένων στο εσωτερικό μοντέλο.
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
 
-        try {
+            String body = gateway.getHnmsDeltia(
+                    from.format(FORMAT),
+                    to.format(FORMAT));
 
-            return parseReports(xml, from, to);
+            try {
 
-        } catch (Exception e) {
+                return parseReports(body, from, to);
 
-            throw new IllegalStateException(
-                    "Invalid HNMS response.", e);
+            } catch (Exception e) {
+
+                lastError = e;
+
+                System.err.println(
+                        "Invalid HNMS response (attempt "
+                        + attempt + "/" + MAX_ATTEMPTS + "): "
+                        + e.getMessage());
+            }
         }
+
+        // Όπως μια βλάβη της υπηρεσίας: το διάστημα ζητείται ξανά στο επόμενο βήμα.
+
+        throw new GatewayException(
+                "Invalid HNMS response: "
+                + lastError.getMessage(),
+                200,
+                true,
+                lastError);
     }
 
     /**
@@ -144,16 +164,25 @@ public class HnmsAdapter implements WeatherService {
 
             Element bulletin = (Element) node;
 
-            if (!"deltio".equals(bulletin.getTagName())) {
+            // Άκυρη εγγραφή (Bft εκτός 0–12, άγνωστο λιμάνι,
+            // isxys_eos ≤ isxys_apo): απορρίπτεται μόνο αυτή.
 
-                throw new IllegalArgumentException(
-                        "Unexpected XML element.");
+            try {
+
+                if (!"deltio".equals(bulletin.getTagName())) {
+
+                    throw new IllegalArgumentException(
+                            "Unexpected XML element.");
+                }
+
+                reports.add(convertBulletin(bulletin, from, to));
+
+            } catch (RuntimeException e) {
+
+                System.err.println(
+                        "HNMS bulletin ignored: "
+                        + e.getMessage());
             }
-
-            WeatherReport report =
-                    convertBulletin(bulletin, from, to);
-
-            reports.add(report);
         }
 
         return List.copyOf(reports);
@@ -177,7 +206,7 @@ public class HnmsAdapter implements WeatherService {
                 ban = false;
                 break;
 
-            case "APAGOREFTIKO":
+            case "APAGOREYSI_APOPLOY":
                 ban = true;
                 break;
 

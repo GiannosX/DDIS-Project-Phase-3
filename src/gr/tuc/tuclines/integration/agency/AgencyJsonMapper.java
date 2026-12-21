@@ -255,42 +255,55 @@ public class AgencyJsonMapper {
     public String toResultsJson(List<AgencyResult> results) {
         List<Map<String, Object>> list = new ArrayList<>();
         for (AgencyResult r : results) {
-            if (r.getRequestId() == null || r.getRequestId().isBlank()) {
-                continue;
+            Map<String, Object> obj = toResultMap(r);
+            if (obj != null) {
+                list.add(obj);
             }
-            Map<String, Object> obj = new LinkedHashMap<>();
-            obj.put("requestId", r.getRequestId());
-            obj.put("status", r.getStatus().name());
-            if (r.getProcessedAt() != null) {
-                obj.put("processedAt", r.getProcessedAt().format(ISO_FORMAT));
-            }
-            if (r.getReason() != null) {
-                obj.put("reason", r.getReason());
-            }
-            if (r.getBookingCode() != null) {
-                obj.put("bookingCode", r.getBookingCode());
-            }
-            if (r.getNetAmount() != null) {
-                obj.put("netAmount", r.getNetAmount());
-            }
-            if (r.getWalletBalance() != null) {
-                obj.put("walletBalance", r.getWalletBalance());
-            }
-            if (r.getAssignments() != null && !r.getAssignments().isEmpty()) {
-                List<Map<String, Object>> assigns = new ArrayList<>();
-                for (SeatAssignment sa : r.getAssignments()) {
-                    Map<String, Object> a = new LinkedHashMap<>();
-                    a.put("passengerIndex", sa.getPassengerIndex());
-                    a.put("seat", sa.getSeat());
-                    assigns.add(a);
-                }
-                obj.put("assignments", assigns);
-            }
-            list.add(obj);
         }
+        return resultsPayload(list);
+    }
+
+    /** Το JSON για {@code POST /agency-service/results} από έτοιμα αποτελέσματα (π.χ. του Outbox). */
+    public String resultsPayload(List<Map<String, Object>> results) {
         Map<String, Object> root = new LinkedHashMap<>();
-        root.put("results", list);
+        root.put("results", results);
         return writeJson(root);
+    }
+
+    /** Ένα αποτέλεσμα όπως το περιμένει ο server (guide §3.3), ή null χωρίς requestId. */
+    public Map<String, Object> toResultMap(AgencyResult r) {
+        if (r.getRequestId() == null || r.getRequestId().isBlank()) {
+            return null;
+        }
+        Map<String, Object> obj = new LinkedHashMap<>();
+        obj.put("requestId", r.getRequestId());
+        obj.put("status", r.getStatus().name());
+        if (r.getProcessedAt() != null) {
+            obj.put("processedAt", r.getProcessedAt().format(ISO_FORMAT));
+        }
+        if (r.getReason() != null) {
+            obj.put("reason", r.getReason());
+        }
+        if (r.getBookingCode() != null) {
+            obj.put("bookingCode", r.getBookingCode());
+        }
+        if (r.getNetAmount() != null) {
+            obj.put("netAmount", r.getNetAmount());
+        }
+        if (r.getWalletBalance() != null) {
+            obj.put("walletBalance", r.getWalletBalance());
+        }
+        if (r.getAssignments() != null && !r.getAssignments().isEmpty()) {
+            List<Map<String, Object>> assigns = new ArrayList<>();
+            for (SeatAssignment sa : r.getAssignments()) {
+                Map<String, Object> a = new LinkedHashMap<>();
+                a.put("passengerIndex", sa.getPassengerIndex());
+                a.put("seat", sa.getSeat());
+                assigns.add(a);
+            }
+            obj.put("assignments", assigns);
+        }
+        return obj;
     }
 
     /** Δημιουργεί το map ενός event για {@code POST /agency-service/sales-events} (guide §3.4). */

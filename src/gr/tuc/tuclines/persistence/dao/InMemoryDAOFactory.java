@@ -1,6 +1,7 @@
 package gr.tuc.tuclines.persistence.dao;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import gr.tuc.tuclines.model.agency.Agency;
@@ -26,7 +27,7 @@ public class InMemoryDAOFactory extends DAOFactory {
     // [Lab 7 — DAO] DataSource, like FsDAOFactory's recipsFolder.
     // [Out of scope] The "recipes" folder stays on disk no matter how many new FsDAOFactory() are created.
     // In memory only static keeps the data; otherwise every getDAOFactory() would see empty data
-    // (contract: "DAOFactory filled after LegacyImporter").
+    // (contract: "DAOFactory filled after TucresDataLoader").
     private static final Map<String, Agency> agencyStore = new LinkedHashMap<String, Agency>();
     private static final Map<String, Booking> bookingStore = new LinkedHashMap<String, Booking>();
     private static final Map<String, Customer> customerStore = new LinkedHashMap<String, Customer>();
@@ -36,6 +37,8 @@ public class InMemoryDAOFactory extends DAOFactory {
     private static final Map<String, Route> routeStore = new LinkedHashMap<String, Route>();
     private static final Map<String, SailingTemplate> sailingTemplateStore = new LinkedHashMap<String, SailingTemplate>();
     private static final Map<String, SystemSettings> settingsStore = new LinkedHashMap<String, SystemSettings>();
+    private static final Map<String, List<Map<String, Object>>> outboxStore =
+            new LinkedHashMap<String, List<Map<String, Object>>>();
 
     @Override
     public AgencyDAO getAgencyDAO() {
@@ -83,6 +86,11 @@ public class InMemoryDAOFactory extends DAOFactory {
     }
 
     @Override
+    public OutboxDAO getOutboxDAO() {
+        return new InMemoryOutboxDao(outboxStore);
+    }
+
+    @Override
     public void clear() {
         agencyStore.clear();
         bookingStore.clear();
@@ -93,5 +101,8 @@ public class InMemoryDAOFactory extends DAOFactory {
         routeStore.clear();
         sailingTemplateStore.clear();
         settingsStore.clear();
+        synchronized (outboxStore) {
+            outboxStore.clear();
+        }
     }
 }

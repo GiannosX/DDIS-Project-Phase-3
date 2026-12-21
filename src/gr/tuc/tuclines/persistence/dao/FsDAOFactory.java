@@ -31,6 +31,7 @@ public class FsDAOFactory extends DAOFactory {
     private static final FsFolder<SailingTemplate> sailingTemplateFolder =
             new FsFolder<SailingTemplate>(DB + "templates");
     private static final FsFolder<SystemSettings> settingsFolder = new FsFolder<SystemSettings>(DB + "settings");
+    private static final FsFolder<FsOutboxDao.Pending> outboxFolder = new FsFolder<FsOutboxDao.Pending>(DB + "outbox");
 
     @Override
     public AgencyDAO getAgencyDAO() {
@@ -78,8 +79,14 @@ public class FsDAOFactory extends DAOFactory {
     }
 
     @Override
+    public OutboxDAO getOutboxDAO() {
+        return new FsOutboxDao(outboxFolder);
+    }
+
+    @Override
     public void clear() {
         settingsFolder.clear();   // first: without settings the rest do not count as saved data
+        outboxFolder.clear();     // a new start is a new run on the server too
         bookingFolder.clear();
         customerFolder.clear();
         agencyFolder.clear();
