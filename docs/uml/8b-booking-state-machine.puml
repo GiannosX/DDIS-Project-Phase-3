@@ -1,0 +1,69 @@
+@startuml
+title TUC Lines - Booking state machine
+
+skinparam shadowing false
+skinparam state {
+  BackgroundColor #FFF9E6
+  BorderColor #555555
+  ArrowColor #444444
+}
+
+[*] --> Hold : seats selected / hold seats
+
+state Hold
+Hold : entry / hold the selected seats
+Hold : payment rejected [hold time not elapsed] / show reason, allow retry
+
+state Paid
+Paid : entry / send an e-ticket per passenger and vehicle
+
+state Expired
+Expired : entry / release seats
+
+state Cancelled
+Cancelled : entry / cancel tickets, release seats
+
+state NoShow
+NoShow : entry / no refund
+
+state Completed
+
+Hold --> Paid : confirmPayment()\n/ issue e-tickets
+Hold --> Expired : hold time elapsed\n[no payment pending] / expire()
+Hold --> Expired : customer abandons payment / expire()
+Hold --> Cancelled : agency CANCEL before ISSUE / cancel()
+
+Paid --> Cancelled : cancel() by customer or agency\n/ calculateRefund()
+Paid --> Cancelled : sailing cancelled by company\n/ refund 100% + fee
+Paid --> NoShow : sailing departed\n[no passenger boarded] / onSailingDeparted()
+Paid --> Completed : sailing departed\n[at least one passenger boarded] / onSailingDeparted()
+
+Expired --> [*]
+Cancelled --> [*]
+NoShow --> [*]
+Completed --> [*]
+
+note right of Hold
+  Hold time:
+  Customer: 15 minutes.
+  Agency: 24 hours, or until 6 hours before departure.
+  While an IRIS payment waits for approval,
+  the hold does not expire.
+end note
+
+note right of Paid
+  Customer: card or IRIS charge approved
+  by the payment provider.
+  Agency: net amount within the credit limit,
+  charged to its balance.
+end note
+
+note bottom of Cancelled
+  Refund on cancel() by the customer
+  (the 1.50 EUR fee is not refunded):
+  more than 7 days before departure: 90%
+  7 days to 24 hours before departure: 50%
+  less than 24 hours: 0%
+  Sailing delayed 90 minutes or more: 100% + fee
+end note
+@enduml

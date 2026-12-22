@@ -1,0 +1,398 @@
+@startuml
+title TUC Lines - Class Diagram
+
+' Analysis-level notation (Lecture 6): attribute names only,
+' operations as name(), no visibility, types or parameter lists.
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam class {
+  BackgroundColor White
+  BorderColor Black
+  ArrowColor Black
+}
+hide circle
+hide empty members
+
+' ============================ boundary ============================
+class MainFrame <<boundary, MVC View>> {
+  showScreen()
+  addButtonObserver()
+}
+interface WeatherService <<boundary, Adapter>> {
+  fetch()
+}
+interface PaymentProvider <<boundary, Adapter>> {
+  charge()
+  refund()
+}
+interface AgencyService <<boundary, Adapter>> {
+  fetchRequests()
+  submitResults()
+}
+
+' ============================ control =============================
+class CustomerController <<control, MVC Controller>> {
+  actionPerformed()
+}
+class ControllerFacade <<control, Facade>> {
+  search()
+  hold()
+  startPayment()
+  cancelBooking()
+  update()
+}
+class AccountController <<control>> {
+  register()
+  login()
+}
+class BookingController <<control>> {
+  search()
+  createBooking()
+  applyPromoCode()
+  expireHolds()
+}
+class PaymentController <<control>> {
+  beginPayment()
+  charge()
+  cancelAndRefund()
+  refundAll()
+}
+class ScheduleController <<control>> {
+  createSailings()
+  changeShip()
+  changeDepartureTime()
+  cancelSailing()
+  undoLast()
+}
+class CheckInController <<control>> {
+  checkIn()
+}
+class AgencyRequestProcessor <<control>> {
+  fetchRequests()
+  processFetched()
+}
+class NotificationService <<control>> {
+  notify()
+  notifyAgencies()
+}
+class SimulationEngine <<control, Observer Subject, Monitor>> {
+  step()
+  attach()
+  pause()
+  resume()
+  awaitTurn()
+}
+class SimulationClock <<control, Singleton>> {
+  getInstance()
+  now()
+  advance()
+}
+class WeatherPolicyEngine <<control>> {
+  evaluate()
+}
+interface SimulationObserver <<control, Observer>> {
+  update()
+}
+interface PriorityPolicy <<control, Strategy>> {
+  order()
+}
+interface RefundStrategy <<control, Strategy>> {
+  calculateRefund()
+}
+interface RequestCheck <<control, Chain of Responsibility>> {
+  setNext()
+  handle()
+}
+abstract class BookingBuilder <<control, Builder>> {
+  forSailing()
+  addPassenger()
+  addVehicle()
+  build()
+}
+interface AdminCommand <<control, Command>> {
+  execute()
+  undo()
+}
+abstract class DAOFactory <<DAO, Abstract Factory>> {
+  getDAOFactory()
+  getBookingDAO()
+  getSailingDAO()
+}
+
+' ============================ entity ==============================
+class Port <<entity>> {
+  code
+  name
+  hasSailingBan()
+}
+class WeatherReport <<entity>> {
+  receivedAt
+  windForceBf
+  sailingBan
+  banEndsAt
+  exceedsLimit()
+}
+class Ship <<entity>> {
+  name
+  deckSeats
+  numberedSeats
+  carSpaces
+  cancelBeaufortLimit
+  capacity()
+  fitsBookings()
+}
+class Cabin <<entity>> {
+  number
+  beds
+  isAvailable()
+}
+class Route <<entity>> {
+  durationMinutes
+  findFare()
+}
+class Fare <<entity>> {
+  category
+  season
+  price
+  appliesTo()
+}
+class SailingTemplate <<entity, Prototype>> {
+  departureTime
+  weekDays
+  validFrom
+  validTo
+  clone()
+  generateSailings()
+}
+class Sailing <<entity>> {
+  scheduledDeparture
+  estimatedDeparture
+  status
+  openCheckIn()
+  closeCheckIn()
+  delay()
+  changeTime()
+  reschedule()
+  cancel()
+  depart()
+  complete()
+  availableSeats()
+}
+class Booking <<entity>> {
+  code
+  createdAt
+  holdExpiresAt
+  status
+  salesChannel
+  totalAmount
+  addPassenger()
+  addVehicle()
+  calculateTotal()
+  confirmPayment()
+  expire()
+  cancel()
+  onSailingDeparted()
+}
+class Passenger <<entity>> {
+  fullName
+  idNumber
+  seatCategory
+  boarded
+  calculateFare()
+  checkIn()
+}
+class PassengerCategory <<entity>> {
+  name
+  discountRate
+  appliesToSeat()
+}
+class Vehicle <<entity>> {
+  type
+  licensePlate
+  boarded
+  calculateFare()
+  checkIn()
+}
+abstract class Ticket <<entity>> {
+  number
+  fare
+  discount
+  fee
+  status
+  finalPrice()
+  cancel()
+  markUsed()
+}
+class TicketFactory <<entity, Factory>> {
+  createTicket()
+}
+class PromoCode <<entity>> {
+  code
+  type
+  value
+  validUntil
+  isActive()
+  apply()
+}
+class FinancialTransaction <<entity>> {
+  type
+  amount
+  timestamp
+  reason
+  reverse()
+}
+abstract class User <<entity>> {
+  fullName
+  email
+  password
+  checkPassword()
+}
+class Customer <<entity>> {
+  mobile
+  notificationChannel
+  addPaymentMethod()
+  getBookings()
+}
+class Administrator <<entity>> {
+  department
+  createSailingsFromTemplate()
+  changeSailingTime()
+  cancelSailing()
+  setWeatherLimits()
+}
+class PortEmployee <<entity>> {
+  employeeNumber
+  checkInPassenger()
+  checkInVehicle()
+}
+class PaymentMethod <<entity>> {
+  type
+  details
+  isValid()
+}
+class Agency <<entity>> {
+  name
+  commissionRate
+  creditLimit
+  balance
+  availableCredit()
+  charge()
+  calculateCommission()
+}
+class AgencyRequest <<entity>> {
+  type
+  agencyRef
+  createdAt
+}
+class Notification <<entity>> {
+  type
+  channel
+  text
+  sentAt
+  send()
+}
+class OperatingPolicy <<entity, Singleton>> {
+  cancelDelayLimit
+  freeCancelDelayLimit
+  warningBeaufortLimit
+  holdDuration
+  agencyPriority
+  getInstance()
+  update()
+}
+
+' ===================== MVC and Facade ============================
+MainFrame ..> CustomerController : notifies >
+CustomerController --> MainFrame : updates >
+CustomerController --> ControllerFacade : calls >
+ControllerFacade --> AccountController
+ControllerFacade --> BookingController
+ControllerFacade --> PaymentController
+ControllerFacade --> ScheduleController
+ControllerFacade --> CheckInController
+ControllerFacade --> AgencyRequestProcessor
+ControllerFacade --> SimulationEngine
+ControllerFacade ..|> SimulationObserver
+
+' ===================== control collaborations ====================
+SimulationEngine "1" o-- "0..*" SimulationObserver : notifies >
+SimulationEngine --> SimulationClock
+SimulationEngine --> WeatherService : reads forecasts >
+SimulationEngine --> WeatherPolicyEngine
+WeatherPolicyEngine ..> OperatingPolicy : reads limits >
+BookingController ..> BookingBuilder : uses >
+AgencyRequestProcessor ..> BookingBuilder : uses >
+BookingBuilder ..> Booking : <<create>>
+BookingController --> DAOFactory : stores through >
+PaymentController --> RefundStrategy
+PaymentController --> PaymentProvider : charges through >
+PaymentController --> NotificationService
+PaymentController ..> FinancialTransaction : <<create>>
+ScheduleController "1" o-- "0..*" AdminCommand : history >
+ScheduleController ..> SailingTemplate : clone() >
+AdminCommand ..> Sailing : changes >
+AgencyRequestProcessor --> RequestCheck : checks with >
+AgencyRequestProcessor --> PriorityPolicy : orders with >
+AgencyRequestProcessor --> AgencyService : reads requests >
+RequestCheck ..> AgencyRequest : checks >
+NotificationService ..> Notification : <<create>>
+CheckInController ..> Ticket : validates >
+AccountController ..> Customer : registers >
+
+' ===================== entity associations =======================
+Route "0..*" -- "1" Port : departs from >
+Route "0..*" -- "1" Port : arrives at >
+Port "1" -- "0..*" WeatherReport : < concerns
+Ship "1" *-- "0..*" Cabin : has >
+Route "1" *-- "0..*" Fare : prices >
+SailingTemplate "0..*" -- "1" Route : defined for >
+SailingTemplate "0..*" -- "1" Ship : uses >
+SailingTemplate "0..1" -- "0..*" Sailing : generates >
+Sailing "0..*" -- "1" Route : follows >
+Sailing "0..*" -- "1" Ship : operated by >
+Sailing "1" -- "0..*" Booking : < made for
+Booking "1" *-- "0..*" Passenger : includes >
+Booking "1" *-- "0..*" Vehicle : includes >
+Booking "1" *-- "0..*" Ticket : issues >
+Booking "0..*" -- "0..1" PromoCode : uses >
+Booking "0..1" -- "0..*" FinancialTransaction : records >
+Agency "0..1" -- "0..*" FinancialTransaction : records >
+Passenger "0..*" -- "1" PassengerCategory : belongs to >
+Passenger "0..*" -- "0..1" Cabin : stays in >
+Passenger "1" -- "0..1" Vehicle : drives >
+Ticket "0..1" -- "0..1" Passenger : issued for >
+Ticket "0..1" -- "0..1" Vehicle : issued for >
+TicketFactory ..> Ticket : <<create>>
+User <|-- Customer
+User <|-- Administrator
+User <|-- PortEmployee
+PortEmployee "0..*" -- "1" Port : works at >
+Customer "1" *-- "0..*" PaymentMethod : stores >
+Customer "0..1" -- "0..*" Booking : makes >
+Agency "0..1" -- "0..*" Booking : makes >
+Customer "0..1" -- "0..*" Notification : receives >
+Agency "0..1" -- "0..*" Notification : receives >
+Sailing "0..1" -- "0..*" Notification : < concerns
+AgencyRequest "0..*" -- "1" Agency : sent by >
+
+legend right
+  <b>Design patterns</b> (second stereotype of a class)
+  MVC: MainFrame and the other Swing views, CustomerController,
+    EmployeeController, AdminController
+  Facade: ControllerFacade (implements TucLinesFacade)
+  Adapter: WeatherService (MeteoSubAdapter, HnmsAdapter),
+    PaymentProvider (PelagosPayAdapter, ErmisGateAdapter),
+    AgencyService (MockAgencyService); adaptee NetDataManager
+  Factory: TicketFactory (Deck/Seat/Cabin/Vehicle/Moto/TruckTicket)
+  Singleton: OperatingPolicy, SimulationClock
+  DAO, Abstract Factory: DAOFactory (FsDAOFactory, InMemoryDAOFactory)
+  Strategy: PriorityPolicy (Fifo, Commission, CreditLimit),
+    RefundStrategy (Standard, Full)
+  Chain of Responsibility: RequestCheck (Agency, Sailing,
+    Availability, Credit checks)
+  Prototype: SailingTemplate.clone()
+  Builder: BookingBuilder (CustomerBookingBuilder, AgencyBookingBuilder)
+  Command: AdminCommand (ChangeShip, SetCapacity, SetFare, ChangeTime)
+  Observer, Monitor Object: SimulationEngine, SimulationObserver
+endlegend
+@enduml
